@@ -54,14 +54,54 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Store band: the name is a button that folds the store away while shopping (44px). */
 .storeHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 36px;
-  padding: 0 var(--gutter);
+  gap: 8px;
+  padding-right: var(--gutter);
   background: var(--color-surface-muted);
   border-bottom: 1px solid var(--color-border);
+}
+
+.storeHeading {
+  flex: 1;
+  min-width: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.storeToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 0 0 12px;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
+
+.storeChevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform var(--motion-fast);
+}
+
+.storeToggle[aria-expanded='true'] .storeChevron {
+  transform: rotate(90deg);
+}
+
+.storeToggle .storeName {
+  flex: 1;
+  min-width: 0;
+}
+
+.viewRow {
+  display: flex;
+  gap: 8px;
 }
 
 .storeName {

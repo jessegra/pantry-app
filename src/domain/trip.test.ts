@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { buildInventory } from './inventory';
 import { seedGroups, seedItems, seedListEntries, seedLocations, seedStores } from './seed';
-import { houseOrder, tripOrder, tripSummary, untrackedPurchases, type TripResult } from './trip';
+import {
+  houseOrder,
+  mergePutAway,
+  tripOrder,
+  tripSummary,
+  untrackedItems,
+  untrackedPurchases,
+  type TripResult,
+} from './trip';
 
 describe('tripOrder', () => {
   it('walks stores in order, including checked entries, Unassigned last', () => {
@@ -46,5 +54,48 @@ describe('summary', () => {
   });
   it('lists untracked purchases', () => {
     expect(untrackedPurchases(results)).toEqual(['Lemons', 'Tortillas']);
+  });
+});
+
+describe('put away', () => {
+  const bought = (name: string, quantity: number, unit?: string, itemId?: string): TripResult => ({
+    kind: 'bought',
+    entryId: name,
+    name,
+    quantity,
+    ...(unit && { unit }),
+    ...(itemId && { itemId }),
+  });
+
+  it('lists bought things that aren’t in the pantry, with how much', () => {
+    expect(
+      untrackedItems([
+        bought('Paper towels', 2, 'pack'),
+        bought('Milk', 1, 'gal', 'it-milk'),
+        { kind: 'skipped', entryId: 'x', name: 'Lemons' },
+        bought('paper towels', 1, 'pack'),
+        bought('Saffron', 1),
+      ]),
+    ).toEqual([
+      { name: 'Paper towels', quantity: 3, unit: 'pack' },
+      { name: 'Saffron', quantity: 1 },
+    ]);
+  });
+
+  it('a later trip adds to what’s still waiting', () => {
+    const waiting = [{ name: 'Paper towels', quantity: 2, unit: 'pack' }];
+    expect(
+      mergePutAway(waiting, [
+        { name: 'paper towels', quantity: 1, unit: 'pack' },
+        { name: 'Saffron', quantity: 1 },
+      ]),
+    ).toEqual([
+      { name: 'Paper towels', quantity: 3, unit: 'pack' },
+      { name: 'Saffron', quantity: 1 },
+    ]);
+    expect(mergePutAway(waiting, [{ name: 'Paper towels', quantity: 6, unit: 'roll' }])).toEqual([
+      { name: 'Paper towels', quantity: 6, unit: 'roll' },
+    ]);
+    expect(waiting).toEqual([{ name: 'Paper towels', quantity: 2, unit: 'pack' }]); // untouched
   });
 });

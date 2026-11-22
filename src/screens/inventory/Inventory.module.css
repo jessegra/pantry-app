@@ -85,9 +85,36 @@
   color: var(--color-text-low);
 }
 
+/* Header row: the fold toggle fills it; the + sits at the end with the same bottom rule. */
+.locationHeadRow {
+  display: flex;
+  align-items: stretch;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
 .locationHeading {
+  flex: 1;
+  min-width: 0;
   font-size: inherit;
   font-weight: inherit;
+}
+
+.locationHeadRow .locationHeader {
+  border-bottom: 0;
+}
+
+.addHere {
+  flex: none;
+  width: var(--tap);
+  min-height: var(--tap);
+  margin-right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
 }
 
 .locationHeader {
@@ -252,8 +279,12 @@
   display: flex;
   align-items: center;
   height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
   font-weight: var(--weight-semibold);
-  text-decoration: none;
 }
 
 .blank {

@@ -19,7 +19,9 @@ import { RECENT_WINDOW_MS } from '../domain/quickAdd';
 import { cleanRecipeInput, recipeProblem, type RecipeInput } from '../domain/recipeEdit';
 import { missingForShopping, pantryContext } from '../domain/recipeMatch';
 import { findDuplicates, nameKey } from '../domain/text';
-import { houseOrder, tripOrder } from '../domain/trip';
+import { houseOrder, mergePutAway, tripOrder, type PutAwayEntry } from '../domain/trip';
+
+const PUT_AWAY_KEY = 'putAway';
 import {
   sampleRecipesFor,
   seedGroups,
@@ -71,6 +73,8 @@ export interface NewItemInput {
   preferredStoreId?: ID;
   secondaryStoreId?: ID;
   category?: ID;
+  /** Defaults to true: a new item isn't opened into leftovers until someone ticks it (owner's call). */
+  noLeftovers?: boolean;
 }
 
 /** Fields the item detail screen can edit. `undefined` clears an optional field. */
@@ -325,6 +329,33 @@ export class Repo {
     await db.transaction('rw', db.staples, db.tombstones, () => db.staples.delete(id));
   }
 
+  // ---------- Put away (owner request) ----------
+  // Bought things that aren't in the pantry yet. Kept until each is added or
+  // dismissed, so adding one (or leaving the trip screen) doesn't lose the rest.
+  // On this device only: it's whoever put the shopping away.
+
+  async putAwayList(): Promise<PutAwayEntry[]> {
+    return ((await this.db.meta.get(PUT_AWAY_KEY))?.value as PutAwayEntry[] | undefined) ?? [];
+  }
+
+  async queuePutAway(more: PutAwayEntry[]): Promise<void> {
+    if (!more.length) return;
+    const { db } = this;
+    await db.transaction('rw', db.meta, async () => {
+      await db.meta.put({ key: PUT_AWAY_KEY, value: mergePutAway(await this.putAwayList(), more) });
+    });
+  }
+
+  /** Added to the pantry, or dismissed: either way it leaves the list. */
+  async removePutAway(name: string): Promise<void> {
+    const { db } = this;
+    await db.transaction('rw', db.meta, async () => {
+      const left = (await this.putAwayList()).filter((p) => nameKey(p.name) !== nameKey(name));
+      if (left.length) await db.meta.put({ key: PUT_AWAY_KEY, value: left });
+      else await db.meta.delete(PUT_AWAY_KEY);
+    });
+  }
+
   // ---------- Categories (Settings → Categories) ----------
 
   /** Adds a category, or returns the existing one with the same name (left unchanged). */
@@ -506,6 +537,7 @@ export class Repo {
       category: input.category ?? FALLBACK_CATEGORY, // guessed below, inside the transaction
       categoryConfirmed: input.category != null || undefined,
       isLeftover: false,
+      noLeftovers: input.noLeftovers ?? true,
       createdAt: t,
       updatedAt: t,
     };

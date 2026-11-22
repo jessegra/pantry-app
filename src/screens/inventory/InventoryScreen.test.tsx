@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../../app/App';
@@ -152,10 +152,30 @@ describe('inventory', () => {
     expect(screen.getByRole('slider', { name: 'Black beans' })).toBeInTheDocument();
   });
 
+  it('adds items to a location without leaving Inventory', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Add item to Refrigerator' }));
+    const sheet = screen.getByRole('dialog', { name: 'New item' });
+    expect(within(sheet).getByRole('radio', { name: 'Refrigerator' })).toBeChecked();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Yogurt');
+    await user.click(within(sheet).getByRole('button', { name: 'Add another' }));
+    // A fresh sheet for the next one, same place.
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(''));
+    expect(screen.getByRole('radio', { name: 'Refrigerator' })).toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Cheese');
+    await user.click(screen.getByRole('button', { name: 'Add & done' }));
+    expect(await within(screen.getByRole('region', { name: 'Refrigerator' })).findByText('Cheese')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Refrigerator' })).getByText('Yogurt')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search pantry' })).toBeInTheDocument(); // still in Inventory
+    // New items aren't openable as leftovers until someone ticks it.
+    expect((await repo.db.items.toArray()).find((i) => i.name === 'Cheese')!.noLeftovers).toBe(true);
+  });
+
   it('shows the set-up row and the empty location', async () => {
     await renderApp();
     expect(screen.getByRole('link', { name: 'Set up' })).toHaveAttribute('href', '/item/it-rice');
     expect(screen.getByText('Nothing stored here yet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Add item' })).toHaveAttribute('href', '/add?location=loc-floor');
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeInTheDocument();
   });
 });

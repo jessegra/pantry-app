@@ -48,6 +48,7 @@ export function CreateItemSheet({ initialName, presetLocationId, onCreated, onCl
   const [par, setPar] = useState<number | undefined>();
   const [amount, setAmount] = useState<number | undefined>();
   const [storeId, setStoreId] = useState<ID | undefined>();
+  const [openable, setOpenable] = useState(false);
   const [busy, submit] = useSubmitOnce();
 
   const locations = data?.locations ?? [];
@@ -72,6 +73,7 @@ export function CreateItemSheet({ initialName, presetLocationId, onCreated, onCl
           amount: withPar ? (amount ?? par) : 0,
           preferredStoreId: storeId,
         }),
+        noLeftovers: !openable,
       });
       nag.report(id, change);
       if (locationId) {
@@ -151,6 +153,10 @@ export function CreateItemSheet({ initialName, presetLocationId, onCreated, onCl
             allowNone
             onCreate={(n) => repo.addStore(n)}
           />
+          <label className={styles.checkRow}>
+            <input type="checkbox" checked={openable} onChange={(e) => setOpenable(e.target.checked)} />
+            <span>Can be opened as a leftover</span>
+          </label>
         </>
       )}
     </Sheet>

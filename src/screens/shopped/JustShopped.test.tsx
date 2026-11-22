@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../../app/App';
@@ -68,7 +68,12 @@ describe('just shopped', () => {
       'Tortillas+1 packuntracked',
       'Dish soapSkipped',
     ]);
-    expect(screen.getByText(/Lemons and Tortillas aren't in your pantry yet/)).toBeInTheDocument();
+    const putAway = await screen.findByRole('region', { name: 'Bought, not in your pantry yet' });
+    expect(
+      within(putAway)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Lemonsbought 4Add', 'Tortillasbought 1 packAdd']);
 
     // Logged entries are cleared; the skipped one stays, unchecked.
     const left = await repo.db.listEntries.toArray();
@@ -116,24 +121,68 @@ describe('just shopped', () => {
     expect((await repo.db.items.get('it-milk'))!.amount).toBe(2);
   });
 
-  it('offers to add untracked purchases to the pantry', async () => {
+  it('keeps untracked purchases to put away until each is added or dismissed', async () => {
+    const user = userEvent.setup();
     await start();
-    await skip();
+    await confirm(); // Chicken thighs (in the pantry)
     await nextCard('Lemons');
     await confirm();
-    for (const name of ['Coffee beans', 'Tortillas', 'Dish soap']) {
-      await nextCard(name);
-      await skip();
-    }
-    await userEvent.click(await screen.findByRole('button', { name: 'Finish' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    await nextCard('Coffee beans');
+    await skip();
+    await nextCard('Tortillas');
+    await confirm();
+    await nextCard('Dish soap');
+    await confirm();
+    await user.click(await screen.findByRole('button', { name: 'Finish' }));
+    await screen.findByRole('region', { name: 'Bought, not in your pantry yet' });
+    const putAway = () => screen.getByRole('region', { name: 'Bought, not in your pantry yet' });
+    const names = () =>
+      within(putAway())
+        .getAllByRole('listitem')
+        .map((li) => li.firstChild!.firstChild!.textContent);
+    expect(names()).toEqual(['Lemons', 'Tortillas', 'Dish soap']);
+
+    // Adding one keeps the others.
+    await user.click(within(putAway()).getByRole('button', { name: 'Add Lemons to the pantry' }));
     const sheet = screen.getByRole('dialog', { name: 'New item' });
     expect(within(sheet).getByRole('textbox', { name: 'Name' })).toHaveValue('Lemons');
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Add another' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Add & done' }));
     await sheetClosed();
-    expect(screen.queryByText(/in your pantry yet/)).toBeNull();
-    const lemons = (await repo.db.items.toArray()).find((i) => i.name === 'Lemons');
-    expect(lemons).toMatchObject({ category: 'produce', locationId: 'loc-fridge' });
+    await waitFor(() => expect(names()).toEqual(['Tortillas', 'Dish soap']));
+    expect((await repo.db.items.toArray()).find((i) => i.name === 'Lemons')).toMatchObject({ category: 'produce' });
+
+    // Dismissed ones go too.
+    await user.click(within(putAway()).getByRole('button', { name: 'Dismiss Dish soap' }));
+    await waitFor(() => expect(names()).toEqual(['Tortillas']));
+
+    // Leaving doesn't lose it: it's waiting at the top of Inventory.
+    await user.click(screen.getByRole('link', { name: 'Back to inventory' }));
+    expect(await screen.findByRole('region', { name: 'Bought, not in your pantry yet' })).toHaveTextContent(
+      'Tortillas',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add Tortillas to the pantry' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'New item' })).getByRole('button', { name: 'Add & done' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Bought, not in your pantry yet' })).toBeNull());
+  });
+
+  it('"Add another" moves on to the next one waiting', async () => {
+    const user = userEvent.setup();
+    await repo.queuePutAway([
+      { name: 'Saffron', quantity: 1 },
+      { name: 'Paper towels', quantity: 2, unit: 'pack' },
+    ]);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Add Saffron to the pantry' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'New item' })).getByRole('button', { name: 'Add another' }),
+    );
+    expect(await screen.findByDisplayValue('Paper towels')).toBeInTheDocument();
   });
 
   it('an empty list goes straight to the end choice', async () => {

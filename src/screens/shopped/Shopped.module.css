@@ -291,3 +291,69 @@
   color: var(--color-primary);
   font-weight: var(--weight-semibold);
 }
+
+/* Bought, not in the pantry yet */
+.putAway {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px var(--gutter);
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-tint);
+}
+
+.putAwayTitle {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary-strong);
+}
+
+.putAwayText {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+.putAwayList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.putAwayRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-list);
+  border-top: 1px solid var(--color-border-row);
+}
+
+.putAwayName {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.putAwayQty {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+.putAwayDismiss {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+}

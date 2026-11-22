@@ -1,11 +1,9 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import type { Item } from '../../domain/types';
 import { formatAmount, formatQuantity, isSetUp } from '../../domain/rules';
-import { tripSummary, untrackedPurchases, type TripResult } from '../../domain/trip';
+import { tripSummary, type TripResult } from '../../domain/trip';
 import { ButtonLink } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
-import { CreateItemSheet } from '../add/CreateItemSheet';
+import { PutAwayList } from './PutAwayList';
 import styles from './Shopped.module.css';
 
 interface Props {
@@ -16,10 +14,6 @@ interface Props {
 
 /** ShoppedDone.dc.html: "Trip logged" and what changed. */
 export function TripDone({ results, houseUpdates, itemsById }: Props) {
-  const navigate = useNavigate();
-  const [queue, setQueue] = useState<string[]>(() => untrackedPurchases(results));
-  const [adding, setAdding] = useState(false);
-
   const after = (r: Extract<TripResult, { kind: 'bought' }>) => {
     const item = r.itemId ? itemsById.get(r.itemId) : undefined;
     return item && isSetUp(item) ? `now ${formatAmount(item)}` : 'untracked';
@@ -59,17 +53,7 @@ export function TripDone({ results, houseUpdates, itemsById }: Props) {
         </ul>
       )}
 
-      {queue.length > 0 && (
-        <div className={styles.offer}>
-          <span className={styles.offerText}>
-            {joinNames(queue)} {queue.length === 1 ? "isn't" : "aren't"} in your pantry yet. Add{' '}
-            {queue.length === 1 ? 'it' : 'them'} so {queue.length === 1 ? "it's" : "they're"} tracked next time?
-          </span>
-          <button type="button" className={styles.offerAdd} onClick={() => setAdding(true)}>
-            Add
-          </button>
-        </div>
-      )}
+      <PutAwayList />
 
       <div className={styles.grow} />
       <div className={styles.doneActions}>
@@ -80,25 +64,6 @@ export function TripDone({ results, houseUpdates, itemsById }: Props) {
           View shopping list
         </ButtonLink>
       </div>
-
-      {adding && queue[0] && (
-        <CreateItemSheet
-          key={queue[0]}
-          initialName={queue[0]}
-          onClose={() => setAdding(false)}
-          onCreated={({ done }) => {
-            const rest = queue.slice(1);
-            setQueue(rest);
-            if (done) navigate('/');
-            else if (!rest.length) setAdding(false);
-          }}
-        />
-      )}
     </div>
   );
-}
-
-function joinNames(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

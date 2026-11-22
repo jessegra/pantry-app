@@ -2,11 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../../app/App';
+import { resetListView } from './listView';
 import { resetNagSession } from '../../app/nag';
 import { repo } from '../../data/repo';
 import { sheetClosed } from '../../test/helpers';
 
 beforeEach(async () => {
+  resetListView();
   localStorage.clear();
   resetNagSession();
   await Promise.all(repo.db.tables.map((t) => t.clear()));
@@ -123,5 +125,24 @@ describe('shopping list', () => {
     await renderList();
     await userEvent.click(screen.getByRole('button', { name: 'Export list' }));
     expect(screen.getByText("Export isn't built yet.")).toBeInTheDocument();
+  });
+
+  it('folds a store away and hides checked rows, showing everything by default', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    const costco = screen.getByRole('button', { name: 'Costco' });
+    expect(costco).toHaveAttribute('aria-expanded', 'true');
+    await user.click(costco);
+    expect(costco).toHaveAttribute('aria-expanded', 'false');
+    expect(within(group('Costco')).queryByRole('checkbox')).toBeNull();
+    expect(within(group('Costco')).getByText('1 to get')).toBeInTheDocument(); // the header stays
+    await user.click(costco);
+
+    expect(screen.getByRole('checkbox', { name: 'Uncheck Lemons' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide checked' }));
+    expect(screen.queryByRole('checkbox', { name: 'Uncheck Lemons' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4); // every store still shown
+    await user.click(screen.getByRole('button', { name: 'Hide checked' }));
+    expect(screen.getByRole('checkbox', { name: 'Uncheck Lemons' })).toBeInTheDocument();
   });
 });

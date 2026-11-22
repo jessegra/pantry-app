@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useInventory } from '../../data/hooks';
 import { repo } from '../../data/repo';
 import { formatQuantity, isSetUp } from '../../domain/rules';
-import type { tripOrder, TripResult } from '../../domain/trip';
+import { untrackedItems, type tripOrder, type TripResult } from '../../domain/trip';
 import type { Item } from '../../domain/types';
 import { Button } from '../../ui/Button';
 import { TripDone } from './TripDone';
@@ -52,11 +52,14 @@ export function JustShoppedScreen() {
     }
   };
 
-  const finish = () =>
-    step(async () => {
-      await repo.finishTrip();
-      setPhase('done');
-    });
+  /** The trip's over: clear the list, and keep what wasn't in the pantry to put away. */
+  const wrapUp = async () => {
+    await repo.finishTrip();
+    await repo.queuePutAway(untrackedItems(results));
+    setPhase('done');
+  };
+
+  const finish = () => step(wrapUp);
 
   // ---- list walk ----
   const advanceList = (result: TripResult) => {
@@ -93,8 +96,7 @@ export function JustShoppedScreen() {
       const bought = new Set(results.flatMap((r) => (r.kind === 'bought' && r.itemId ? [r.itemId] : [])));
       const h = await repo.housePlan(bought);
       if (!h.length) {
-        await repo.finishTrip();
-        setPhase('done');
+        await wrapUp();
         return;
       }
       setHouse(h);
@@ -108,8 +110,7 @@ export function JustShoppedScreen() {
       setI(i + 1);
       setQty(house[i + 1].item.amount);
     } else {
-      await repo.finishTrip();
-      setPhase('done');
+      await wrapUp();
     }
   };
 

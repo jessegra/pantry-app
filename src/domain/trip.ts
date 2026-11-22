@@ -42,3 +42,37 @@ export function untrackedPurchases(results: TripResult[]): string[] {
   const names = results.flatMap((r) => (r.kind === 'bought' && !r.itemId ? [r.name] : []));
   return [...new Set(names)];
 }
+
+/** Something bought that isn't in the pantry yet, waiting to be added or dismissed. */
+export interface PutAwayEntry {
+  name: string;
+  quantity: number;
+  unit?: string;
+}
+
+/** Bought things that aren't in the pantry, with how much was bought (one per name). */
+export function untrackedItems(results: TripResult[]): PutAwayEntry[] {
+  const out: PutAwayEntry[] = [];
+  for (const r of results) {
+    if (r.kind !== 'bought' || r.itemId) continue;
+    const same = out.find((o) => o.name.toLocaleLowerCase() === r.name.toLocaleLowerCase());
+    if (same) same.quantity += r.quantity;
+    else out.push({ name: r.name, quantity: r.quantity, ...(r.unit && { unit: r.unit }) });
+  }
+  return out;
+}
+
+/**
+ * The put-away list after another trip: new names are added at the end, a name that's
+ * already waiting gets the new quantity added (same unit) or replaced (different unit).
+ */
+export function mergePutAway(waiting: PutAwayEntry[], more: PutAwayEntry[]): PutAwayEntry[] {
+  const out = waiting.map((w) => ({ ...w }));
+  for (const m of more) {
+    const same = out.find((o) => o.name.toLocaleLowerCase() === m.name.toLocaleLowerCase());
+    if (!same) out.push({ ...m });
+    else if (same.unit === m.unit) same.quantity += m.quantity;
+    else Object.assign(same, { quantity: m.quantity, unit: m.unit });
+  }
+  return out;
+}

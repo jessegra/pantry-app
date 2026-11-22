@@ -6,6 +6,7 @@ import { rankRecent } from '../domain/quickAdd';
 import { checkRecipe, missingForShopping, pantryContext, type RecipeCheck } from '../domain/recipeMatch';
 import { groupListByStore, isSetUp, type StoreGroup } from '../domain/rules';
 import type { ID, Item, ListEntry, Location, LocationGroup, Recipe, Staple, Store } from '../domain/types';
+import type { PutAwayEntry } from '../domain/trip';
 import { repo } from './repo';
 
 const { db } = repo;
@@ -303,4 +304,9 @@ export function useRecipeEdit(id: ID | undefined): RecipeEditData | null | undef
 /** Settings → Staples, by name. */
 export function useStaples(): Staple[] | undefined {
   return useLiveQuery(async () => (await db.staples.toArray()).sort((a, b) => a.name.localeCompare(b.name)), []);
+}
+
+/** Bought things waiting to be added to the pantry or dismissed (Just shopped, Inventory). */
+export function usePutAway(): PutAwayEntry[] | undefined {
+  return useLiveQuery(() => repo.putAwayList(), []);
 }
