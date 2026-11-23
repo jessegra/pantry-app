@@ -267,3 +267,31 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  font-size: var(--text-body);
+}
+
+.checkRow input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.exportPreview {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-input);
+  font: inherit;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}

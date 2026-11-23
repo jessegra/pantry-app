@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { lastListLocation } from '../../app/listMemory';
 import { useRecipeEdit, type RecipeEditData } from '../../data/hooks';
 import { repo } from '../../data/repo';
+import { getSync, useSyncStatus } from '../../data/sync';
+import { SyncError, type ImportedRecipe } from '../../data/sync/api';
 import {
   addSubstitute,
   draftIngredients,
@@ -55,6 +57,7 @@ function Editor({ data }: { data: RecipeEditData }) {
   const [lines, setLines] = useState(ingredientsText(recipe?.ingredients ?? []));
   const [steps, setSteps] = useState(recipe?.steps ?? '');
   const [notes, setNotes] = useState(recipe?.notes ?? '');
+  const [sourceUrl, setSourceUrl] = useState(recipe?.sourceUrl ?? '');
   // The answers so far: a line typed as before keeps its match.
   const [known, setKnown] = useState<RecipeIngredient[]>(recipe?.ingredients ?? []);
   const [review, setReview] = useState<DraftIngredient[] | null>(null);
@@ -74,7 +77,15 @@ function Editor({ data }: { data: RecipeEditData }) {
     submit(async () => {
       const serves = parseServings(servings);
       const result = await repo.saveRecipe(
-        { name, tags, ...(typeof serves === 'number' && { servings: serves }), ingredients, steps, notes },
+        {
+          name,
+          tags,
+          ...(typeof serves === 'number' && { servings: serves }),
+          ingredients,
+          steps,
+          notes,
+          sourceUrl,
+        },
         recipe?.id,
       );
       if ('problem' in result) {
@@ -135,6 +146,18 @@ function Editor({ data }: { data: RecipeEditData }) {
           noValidate
         >
           <h1 className={styles.title}>{title}</h1>
+          {!recipe && (
+            <FromWebPage
+              onRead={(r) => {
+                setName(r.name);
+                setLines(r.ingredients.join('\n'));
+                setSteps(r.steps);
+                if (r.servings) setServings(String(r.servings));
+                setSourceUrl(r.sourceUrl);
+                setKnown([]);
+              }}
+            />
+          )}
           <label className={sheetStyles.field}>
             <span className={sheetStyles.label}>Name</span>
             <input
@@ -428,5 +451,77 @@ function TopBar({ title, onBack }: { title: string; onBack?: () => void }) {
         {title}
       </span>
     </header>
+  );
+}
+
+/** Paste a recipe page's address; the server reads it and fills the form (owner request). */
+function FromWebPage({ onRead }: { onRead: (r: ImportedRecipe) => void }) {
+  const status = useSyncStatus();
+  const [url, setUrl] = useState('');
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, submit] = useSubmitOnce();
+  const signedIn = status.phase !== 'disconnected' && status.phase !== 'signed-out';
+
+  const read = () =>
+    submit(async () => {
+      setMessage(null);
+      try {
+        const r = await getSync().importRecipe(url.trim());
+        onRead(r);
+        setMessage({
+          kind: 'ok',
+          text: `Read “${r.name}”: ${plural(r.ingredients.length, 'ingredient')}. Check it over below, then save.`,
+        });
+      } catch (e) {
+        setMessage({
+          kind: 'error',
+          text:
+            e instanceof SyncError && e.kind === 'offline'
+              ? 'Can’t reach the server. Try again when you’re online.'
+              : e instanceof Error
+                ? e.message
+                : 'Couldn’t read that page.',
+        });
+      }
+    });
+
+  return (
+    <div className={styles.fromWeb}>
+      <label className={sheetStyles.field}>
+        <span className={sheetStyles.label}>From a web page (optional)</span>
+        <input
+          className={sheetStyles.textInput}
+          type="url"
+          inputMode="url"
+          placeholder="https://"
+          autoComplete="off"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (url.trim() && signedIn) void read();
+            }
+          }}
+        />
+      </label>
+      {signedIn ? (
+        <Button variant="secondary" onClick={() => void read()} disabled={!url.trim() || busy}>
+          {busy ? 'Reading the page…' : 'Get recipe'}
+        </Button>
+      ) : (
+        <p className={styles.hint}>
+          Reading web pages goes through your sync server: connect in Settings → More → Sync.
+        </p>
+      )}
+      {message && (
+        <p
+          className={message.kind === 'error' ? styles.problem : styles.hint}
+          role={message.kind === 'error' ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
   );
 }

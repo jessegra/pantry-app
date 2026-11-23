@@ -189,6 +189,8 @@ export interface Recipe {
   /** Free text. */
   steps?: string;
   notes?: string;
+  /** Where it was imported from (a web page). */
+  sourceUrl?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

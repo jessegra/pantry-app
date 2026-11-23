@@ -12,6 +12,7 @@ import { useListView } from './listView';
 import { ScreenBody } from '../../ui/Screen';
 import { useSubmitOnce } from '../../ui/useSubmitOnce';
 import { EntrySheet } from './EntrySheet';
+import { ExportSheet } from './ExportSheet';
 import { ListRow } from './ListRow';
 import styles from './List.module.css';
 
@@ -26,7 +27,7 @@ export function ShoppingListScreen() {
   const nag = useNag();
   const [text, setText] = useState('');
   const [openId, setOpenId] = useState<ID | null>(null);
-  const [exportNote, setExportNote] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const view = useListView();
   const anyChecked = !!data?.groups.some((g) => g.entries.some((e) => e.checked));
 
@@ -144,18 +145,15 @@ export function ShoppingListScreen() {
           <p className={styles.empty}>Nothing on the list. Things you run low on show up here by themselves.</p>
         )}
         <div className={styles.footer}>
-          {/* TODO export: placeholder per SPEC §4.5, wired to nothing yet. */}
-          <Button variant="neutral" size={44} onClick={() => setExportNote(true)}>
+          <Button variant="neutral" size={44} onClick={() => setExporting(true)} disabled={!data?.remaining}>
             Export list
           </Button>
-          {exportNote && (
-            <p className={styles.exportNote} role="status">
-              Export isn't built yet.
-            </p>
-          )}
         </div>
       </ScreenBody>
 
+      {exporting && data && (
+        <ExportSheet groups={data.groups} itemsById={data.itemsById} onClose={() => setExporting(false)} />
+      )}
       {openEntry && (
         <EntrySheet
           entry={openEntry}

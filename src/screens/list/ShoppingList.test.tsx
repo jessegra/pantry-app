@@ -121,10 +121,25 @@ describe('shopping list', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('still low');
   });
 
-  it('Export is a placeholder', async () => {
+  it('exports what is left to get, for every store or one, and copies it', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await renderList();
-    await userEvent.click(screen.getByRole('button', { name: 'Export list' }));
-    expect(screen.getByText("Export isn't built yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export list' }));
+    const sheet = screen.getByRole('dialog', { name: 'Export list' });
+    const preview = () => within(sheet).getByLabelText('What will be sent').textContent;
+    expect(preview()).toContain('Costco\n- Chicken thighs (3 lb)');
+    expect(preview()).not.toContain('Lemons'); // checked off: already got
+    await user.click(within(sheet).getByRole('radio', { name: "Trader Joe's" }));
+    expect(preview()).toBe("Trader Joe's\n- Coffee beans (2 bags)\n- Tortillas (1 pack)");
+    await user.click(within(sheet).getByRole('radio', { name: 'Fred Meyer' }));
+    expect(within(sheet).getByText('Nothing left to get here.')).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('checkbox', { name: 'Also things that have this as their backup store' }));
+    expect(preview()).toContain("Coffee beans (2 bags), usually from Trader Joe's");
+    await user.click(within(sheet).getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Also from here (backup store)'));
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Copied.');
   });
 
   it('folds a store away and hides checked rows, showing everything by default', async () => {

@@ -6,6 +6,7 @@ import {
   SyncError,
   type Change,
   type Code,
+  type ImportedRecipe,
   type Person,
   type PullResult,
   type ServerChange,
@@ -193,6 +194,24 @@ export class FakeSyncApi implements SyncApi {
     const t = [...this.devices.keys()].find((k) => k.slice(0, 16) === deviceId);
     if (!t) throw new SyncError('server', 'No such device');
     this.devices.delete(t);
+  }
+
+  /** Pages the fake "web" knows: url -> recipe, or null for a page without one. */
+  readonly pages = new Map<string, Omit<ImportedRecipe, 'sourceUrl'> | null>();
+
+  async importRecipe(token: string, url: string) {
+    this.guard('importRecipe', token);
+    if (!/^https?:\/\//.test(url))
+      throw new SyncError('server', 'That doesn’t look like a web address (it should start with https://).');
+    const page = this.pages.get(url);
+    if (page === undefined)
+      throw new SyncError('server', 'Couldn’t read that page. Check the address, or try again later.');
+    if (page === null)
+      throw new SyncError(
+        'server',
+        'No recipe found on that page. Some sites don’t include one in a form that can be read; type it in instead.',
+      );
+    return { ...structuredClone(page), sourceUrl: url };
   }
 
   async push(token: string, changes: Change[]) {

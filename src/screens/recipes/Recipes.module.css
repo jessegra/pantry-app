@@ -507,3 +507,17 @@ button.edit {
   color: var(--color-text-out);
   font-weight: var(--weight-medium);
 }
+
+/* New recipe: from a web page */
+.fromWeb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-input);
+}
+
+.source {
+  overflow-wrap: anywhere;
+}

@@ -110,6 +110,7 @@ export interface RecipeInput {
   ingredients: RecipeIngredient[];
   steps?: string;
   notes?: string;
+  sourceUrl?: string;
 }
 
 /** "Serves" as typed: a whole number from 1, or nothing. */
@@ -140,5 +141,6 @@ export function cleanRecipeInput(input: RecipeInput): RecipeInput {
     ingredients: input.ingredients,
     ...(steps && { steps }),
     ...(notes && { notes }),
+    ...(input.sourceUrl?.trim() && { sourceUrl: input.sourceUrl.trim() }),
   };
 }

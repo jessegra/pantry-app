@@ -53,6 +53,15 @@ export interface Code {
   expiresAt: number;
 }
 
+/** A recipe read from a web page by the server (not saved: the editor shows it first). */
+export interface ImportedRecipe {
+  name: string;
+  ingredients: string[];
+  steps: string;
+  servings?: number;
+  sourceUrl: string;
+}
+
 export interface SyncApi {
   /** A name that matches no one falls back to the password alone. */
   login(name: string, password: string, device: string): Promise<SignedIn>;
@@ -68,6 +77,8 @@ export interface SyncApi {
   removePerson(token: string, userId: string): Promise<void>;
   /** Signs out one device, by its id from me(). */
   removeDevice(token: string, deviceId: string): Promise<void>;
+  /** Reads a recipe from a web page (the server fetches it). */
+  importRecipe(token: string, url: string): Promise<ImportedRecipe>;
   push(token: string, changes: Change[]): Promise<{ accepted: number; ignored: number }>;
   pull(token: string, since: number, limit?: number): Promise<PullResult>;
   logout(token: string): Promise<void>;
@@ -181,6 +192,10 @@ export class HttpSyncApi implements SyncApi {
 
   async removeDevice(token: string, deviceId: string) {
     await this.call('POST', '/devices/remove', token, { deviceId });
+  }
+
+  importRecipe(token: string, url: string) {
+    return this.call<ImportedRecipe>('POST', '/recipes/import', token, { url });
   }
 
   push(token: string, changes: Change[]) {

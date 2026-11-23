@@ -7,6 +7,7 @@ import {
   SyncError,
   type Change,
   type Code,
+  type ImportedRecipe,
   type Person,
   type PersonWithDevices,
   type ServerChange,
@@ -297,6 +298,11 @@ export class SyncEngine {
       return;
     }
     await this.refreshPeople();
+  }
+
+  /** Reads a recipe from a web page, through the server. Needs this device signed in. */
+  async importRecipe(url: string): Promise<ImportedRecipe> {
+    return this.api.importRecipe(await this.token(), url);
   }
 
   /** One device. If it's this one, this device is signed out (its data stays). */

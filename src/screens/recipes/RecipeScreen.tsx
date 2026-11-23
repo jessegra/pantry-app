@@ -62,6 +62,11 @@ export function RecipeScreen() {
         <div className={styles.head}>
           <h1 className={styles.title}>{recipe.name}</h1>
           {meta && <p className={styles.muted}>{meta}</p>}
+          {sourceHost(recipe.sourceUrl) && (
+            <a href={recipe.sourceUrl} target="_blank" rel="noopener noreferrer" className={styles.source}>
+              From {sourceHost(recipe.sourceUrl)}
+            </a>
+          )}
         </div>
 
         <div className={styles.summary} data-readiness={check.readiness}>
@@ -175,6 +180,17 @@ function amountNote(a: AmountCheck | undefined): string | null {
   if (a.kind === 'unknown') return `Amount not compared (${a.recipeUnit} vs ${a.itemUnit})`;
   const unit = a.unit === 'each' ? undefined : a.unit;
   return `Have ${unit ? formatQuantity(a.have, unit) : formatNumber(a.have)} of ${formatNumber(a.need)}`;
+}
+
+/** "allrecipes.com" for an imported recipe's page; nothing for anything but a web address. */
+function sourceHost(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.hostname.replace(/^www\./, '') : null;
+  } catch {
+    return null;
+  }
 }
 
 function TopBar({ editId }: { editId?: string }) {

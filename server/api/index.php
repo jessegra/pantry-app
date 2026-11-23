@@ -12,6 +12,7 @@
 //   POST /api/people/sign-out   { userId }: that person's devices
 //   POST /api/people/remove     { userId }: someone else
 //   POST /api/devices/remove    { deviceId }: one device (an id from /me)
+//   POST /api/recipes/import    { url } -> { name, ingredients[], steps, servings?, sourceUrl }
 //   POST /api/logout            this device
 //   POST /api/logout-all        every device of everyone
 // People: docs/USERS_PLAN.md.
@@ -23,6 +24,7 @@ require __DIR__ . '/lib/http.php';
 require __DIR__ . '/lib/db.php';
 require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/sync.php';
+require __DIR__ . '/lib/recipe_import.php';
 
 try {
     $configPath = getenv('PANTRY_API_CONFIG') ?: __DIR__ . '/config.php';
@@ -73,6 +75,10 @@ try {
             auth_require($pdo);
             people_sign_out($pdo, read_json());
             send_json(200, ['ok' => true]);
+            break;
+        case 'POST /recipes/import':
+            auth_require($pdo); // signed-in households only: it fetches pages for the caller
+            send_json(200, recipe_import(read_json()));
             break;
         case 'POST /devices/remove':
             auth_require($pdo);
