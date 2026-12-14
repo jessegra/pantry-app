@@ -8,6 +8,8 @@ import {
   type Change,
   type Code,
   type ImportedRecipe,
+  type Household,
+  type NewHousehold,
   type Person,
   type PersonWithDevices,
   type ServerChange,
@@ -17,6 +19,8 @@ import {
 import { DIRTY, SYNCED_TABLES, markRemote, onLocalChange, setCurrentUser, stripLocal, type SyncedTable } from './hooks';
 
 const STATE_KEY = 'sync';
+/** The household that existed before there were households. */
+const FIRST_HOUSEHOLD = '1';
 const PUSH_BATCH = 200;
 const PULL_BATCH = 1000;
 const SYNC_DEBOUNCE_MS = 2000;
@@ -33,6 +37,8 @@ interface SyncState {
   lastSyncAt?: number;
   /** Who's signed in here (docs/USERS_PLAN.md). Missing on devices connected before people existed, until the next sync. */
   user?: Person;
+  /** Which household's pantry this is (docs/FAMILY_PLAN.md). Missing = from before households: the first. */
+  household?: Household;
   /** Everyone, as of the last sync: names for "Added by Kim", and the People list. */
   people?: PersonWithDevices[];
 }
@@ -56,6 +62,7 @@ export interface SyncStatus {
   device?: string;
   message?: string;
   user?: Person;
+  household?: Household;
   people?: PersonWithDevices[];
 }
 
@@ -67,7 +74,13 @@ export class SyncEngine {
   private running: Promise<void> | null = null;
   private again = false;
   /** Between signing in and choosing what to start with. */
-  private pending: { token: string; device: string; serverEmpty: boolean; user: Person } | null = null;
+  private pending: {
+    token: string;
+    device: string;
+    serverEmpty: boolean;
+    user: Person;
+    household: Household;
+  } | null = null;
 
   constructor(
     private readonly db: PantryDB,
@@ -121,6 +134,7 @@ export class SyncEngine {
       message: state && !state.token ? SIGNED_OUT_MESSAGE : undefined,
       user: state?.user,
       people: state?.people,
+      household: state?.household,
     });
     return this.status;
   }
@@ -143,33 +157,39 @@ export class SyncEngine {
     return this.signedIn(result, device);
   }
 
-  /** Step 1, with an invite (someone new) or a new-password code instead of a password. */
+  /**
+   * Step 1, with an invite (someone new) or a new-password code instead of a password.
+   * A code that starts a new household also takes `start`: your name, and the household's.
+   */
   async join(
     code: string,
     password: string,
     device: string,
     onStep?: (step: SignInStep) => void,
+    start?: NewHousehold,
   ): Promise<{ serverEmpty: boolean; resumed: boolean }> {
     onStep?.('server');
-    const result = await this.api.join(code, password, device);
+    const result = await this.api.join(code, password, device, start);
     onStep?.('saving');
     return this.signedIn(result, device);
   }
 
-  private async signedIn({ token, serverEmpty, user }: SignedIn, device: string) {
+  private async signedIn({ token, serverEmpty, user, household }: SignedIn, device: string) {
     const previous = await this.readState();
-    if (previous) {
+    // Only the same household's pantry can pick up where it left off: another
+    // household's unsent changes must never be sent into this one.
+    if (previous && (previous.household?.id ?? FIRST_HOUSEHOLD) === household.id) {
       // Signed out (password changed, or "sign out everywhere"): pick up where it
       // left off. Its place in the change stream and its unsent changes are kept.
       // (Whoever signs in now is who this device's changes come from.)
-      await this.writeState({ ...previous, token, user });
-      this.set({ phase: 'idle', message: undefined, user });
+      await this.writeState({ ...previous, token, user, household });
+      this.set({ phase: 'idle', message: undefined, user, household });
       // Signed in now; catching up runs on its own (Settings shows "Syncing…"), so
       // a slow or stuck sync never holds the sign-in button.
       void this.syncNow();
       return { serverEmpty, resumed: true };
     }
-    this.pending = { token, device, serverEmpty, user };
+    this.pending = { token, device, serverEmpty, user, household };
     return { serverEmpty, resumed: false };
   }
 
@@ -220,9 +240,16 @@ export class SyncEngine {
     return p;
   }
 
-  private async connect(p: { token: string; device: string; user: Person }) {
-    await this.writeState({ token: p.token, cursor: 0, device: p.device, connectedAt: this.now(), user: p.user });
-    this.set({ phase: 'idle', device: p.device, message: undefined, user: p.user });
+  private async connect(p: { token: string; device: string; user: Person; household: Household }) {
+    await this.writeState({
+      token: p.token,
+      cursor: 0,
+      device: p.device,
+      connectedAt: this.now(),
+      user: p.user,
+      household: p.household,
+    });
+    this.set({ phase: 'idle', device: p.device, message: undefined, user: p.user, household: p.household });
     await this.syncNow();
   }
 
@@ -243,6 +270,7 @@ export class SyncEngine {
       message: undefined,
       user: undefined,
       people: undefined,
+      household: undefined,
     });
   }
 
@@ -265,14 +293,24 @@ export class SyncEngine {
   async refreshPeople(): Promise<void> {
     const state = await this.readState();
     if (!state?.token) return;
-    const { user, people } = await this.api.me(state.token);
+    const { user, people, household } = await this.api.me(state.token);
     const latest = await this.readState();
     if (latest?.token !== state.token) return; // signed out meanwhile
-    await this.writeState({ ...latest, user, people });
-    this.set({ user, people });
+    await this.writeState({ ...latest, user, people, household });
+    this.set({ user, people, household });
   }
 
   /** A one-time code for someone new to join this pantry. */
+  /** A one-time code for someone to start their own household in this family. */
+  async inviteHousehold(): Promise<Code> {
+    return this.api.inviteHousehold(await this.token());
+  }
+
+  async renameHousehold(name: string): Promise<void> {
+    await this.api.renameHousehold(await this.token(), name);
+    await this.refreshPeople();
+  }
+
   async invite(name: string): Promise<Code> {
     const code = await this.api.invite(await this.token(), name);
     return code;

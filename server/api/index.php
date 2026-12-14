@@ -1,11 +1,14 @@
 <?php
 // Pantry sync API (PHP 8.4, MySQL 5.7). See docs/SYNC_PLAN.md.
 //   GET  /api/health            no auth; is PHP + the database working
-//   POST /api/login             { name, password, device } -> { token, serverEmpty, user }
-//   POST /api/join              { code, password, device } -> { token, serverEmpty, user }
+//   POST /api/login             { name, password, device } -> { token, serverEmpty, user, household }
+//   POST /api/join              { code, password, device, name?, household? } -> same as login
+//                               (name and household: a code that starts a new household)
 //   POST /api/push              { changes: [...] } -> { accepted, ignored }
 //   GET  /api/pull?since=&limit -> { changes, cursor, more }
-//   GET  /api/me                -> { user, people: [{ id, name, devices }] }
+//   GET  /api/me                -> { user, household, people: [{ id, name, devices }] }
+//   POST /api/household/rename  { name }
+//   POST /api/households/invite -> { name, code, expiresAt }: someone starts their own household
 //   POST /api/invite            { name } -> { name, code, expiresAt }
 //   POST /api/people/code       { userId } -> { name, code, expiresAt } (a forgotten password)
 //   POST /api/people/rename     { userId, name }
@@ -14,7 +17,9 @@
 //   POST /api/devices/remove    { deviceId }: one device (an id from /me)
 //   POST /api/recipes/import    { url } -> { name, ingredients[], steps, servings?, sourceUrl }
 //   POST /api/logout            this device
-//   POST /api/logout-all        every device of everyone
+//   POST /api/logout-all        every device of everyone in this household
+// Several households share the server (docs/FAMILY_PLAN.md); every signed-in route
+// works on the caller's household only.
 // People: docs/USERS_PLAN.md.
 // Signed-in requests carry the device token in X-Pantry-Token (shared hosts often
 // strip the Authorization header before PHP sees it).
@@ -64,16 +69,20 @@ try {
         case 'POST /invite':
             send_json(200, people_invite($pdo, auth_require($pdo), read_json()));
             break;
+        case 'POST /households/invite':
+            send_json(200, households_invite($pdo, auth_require($pdo)));
+            break;
+        case 'POST /household/rename':
+            send_json(200, household_rename($pdo, auth_require($pdo), read_json()));
+            break;
         case 'POST /people/code':
             send_json(200, people_code($pdo, auth_require($pdo), read_json()));
             break;
         case 'POST /people/rename':
-            auth_require($pdo);
-            send_json(200, people_rename($pdo, read_json()));
+            send_json(200, people_rename($pdo, auth_require($pdo), read_json()));
             break;
         case 'POST /people/sign-out':
-            auth_require($pdo);
-            people_sign_out($pdo, read_json());
+            people_sign_out($pdo, auth_require($pdo), read_json());
             send_json(200, ['ok' => true]);
             break;
         case 'POST /recipes/import':
@@ -81,8 +90,7 @@ try {
             send_json(200, recipe_import(read_json()));
             break;
         case 'POST /devices/remove':
-            auth_require($pdo);
-            people_remove_device($pdo, read_json());
+            people_remove_device($pdo, auth_require($pdo), read_json());
             send_json(200, ['ok' => true]);
             break;
         case 'POST /people/remove':
@@ -90,20 +98,17 @@ try {
             send_json(200, ['ok' => true]);
             break;
         case 'POST /push':
-            auth_require($pdo);
-            send_json(200, sync_push($pdo, read_json()));
+            send_json(200, sync_push($pdo, auth_require($pdo), read_json()));
             break;
         case 'GET /pull':
-            auth_require($pdo);
-            send_json(200, sync_pull($pdo, $_GET));
+            send_json(200, sync_pull($pdo, auth_require($pdo), $_GET));
             break;
         case 'POST /logout':
             auth_logout($pdo, auth_require($pdo));
             send_json(200, ['ok' => true]);
             break;
         case 'POST /logout-all':
-            auth_require($pdo);
-            auth_logout_all($pdo);
+            auth_logout_all($pdo, auth_require($pdo));
             send_json(200, ['ok' => true]);
             break;
         default:

@@ -305,3 +305,19 @@ describe('a stuck connection', () => {
     void a;
   });
 });
+
+describe('households', () => {
+  it('a phone signed out of one household never carries its changes into another', async () => {
+    const a = await firstPhone();
+    const { code } = await a.sync.inviteHousehold();
+    await a.sync.signOutEverywhere(); // a's phone: signed out, data stays
+    await a.repo.setAmount('it-milk', 0); // an unsent change, household 1's
+    // Someone signs in on this same phone, in their own new household.
+    const r = await a.sync.join(code, 'sams-password', 'Shared phone', undefined, { name: 'Sam' });
+    expect(r).toEqual({ serverEmpty: true, resumed: false }); // not a resume: choose what to start with
+    await a.sync.startWithThisDevice();
+    expect(a.sync.getStatus().household?.id).not.toBe('1');
+    // Household 1's record wasn't touched by any of it.
+    expect(server.get('items', 'it-milk')!.data).toMatchObject({ amount: 1 });
+  });
+});

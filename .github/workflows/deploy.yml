@@ -82,6 +82,12 @@ jobs:
         run: find server -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Recipe import (reading pages, refusing private addresses)
         run: php server/tests/recipe_import_test.php
+      - name: Households upgrade (the live database's old layout, nothing lost)
+        run: php server/tests/upgrade_test.php
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASSWORD: root
       - name: Test config
         run: php scripts/write-api-config.php "$PANTRY_API_CONFIG"
         env:

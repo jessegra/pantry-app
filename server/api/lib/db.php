@@ -17,8 +17,35 @@ function db_connect(array $config): PDO
     return $pdo;
 }
 
-/** Creates the tables on first use. Idempotent; MySQL 5.7 compatible. */
+/** Bump when db_migrate changes; a database already at it skips the checks. */
+const SCHEMA_VERSION = 'households-1';
+
+/**
+ * Creates and upgrades the tables. Idempotent; MySQL 5.7 compatible. Runs its checks
+ * only until the database is at SCHEMA_VERSION, one request at a time (a lock), so
+ * two phones syncing at the moment of an upgrade can't both alter a table.
+ */
 function db_migrate(PDO $pdo): void
+{
+    try {
+        if ($pdo->query("SELECT v FROM meta WHERE k = 'schema'")->fetchColumn() === SCHEMA_VERSION) {
+            return;
+        }
+    } catch (PDOException) {
+        // No meta table yet: a new database.
+    }
+    if ((int) $pdo->query("SELECT GET_LOCK('pantry_migrate', 20)")->fetchColumn() !== 1) {
+        throw new HttpError(503, 'The server is upgrading. Try again in a moment.');
+    }
+    try {
+        db_migrate_steps($pdo);
+        $pdo->prepare("REPLACE INTO meta (k, v) VALUES ('schema', ?)")->execute([SCHEMA_VERSION]);
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('pantry_migrate')");
+    }
+}
+
+function db_migrate_steps(PDO $pdo): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS records (
         tbl VARCHAR(32) NOT NULL,
@@ -71,6 +98,32 @@ function db_migrate(PDO $pdo): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     if (!db_has_column($pdo, 'devices', 'user_id')) {
         $pdo->exec('ALTER TABLE devices ADD COLUMN user_id INT NULL');
+    }
+
+    // Households (docs/FAMILY_PLAN.md). Everything from before is household 1, whose
+    // family is family 1; a household started from an invite joins its inviter's family.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS households (
+        id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(80) NOT NULL,
+        family_id INT NULL,
+        created_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $pdo->prepare("INSERT IGNORE INTO households (id, name, family_id, created_at) VALUES (1, 'Home', 1, ?)")
+        ->execute([now_ms()]);
+    if (!db_has_column($pdo, 'users', 'household_id')) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN household_id INT NOT NULL DEFAULT 1, ADD KEY by_household (household_id)');
+    }
+    if (!db_has_column($pdo, 'invites', 'kind')) {
+        $pdo->exec("ALTER TABLE invites ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'person', ADD COLUMN household_id INT NULL");
+    }
+    if (!db_has_column($pdo, 'records', 'household_id')) {
+        // One statement, so the key is never missing: each household's records are
+        // its own (two households can't collide on an id), pulled in sequence order.
+        $pdo->exec('ALTER TABLE records
+            ADD COLUMN household_id INT NOT NULL DEFAULT 1 FIRST,
+            DROP PRIMARY KEY,
+            ADD PRIMARY KEY (household_id, tbl, id),
+            ADD KEY by_household_seq (household_id, seq)');
     }
 }
 

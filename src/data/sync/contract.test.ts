@@ -237,4 +237,69 @@ describe.each(apis)('sync contract: %s', (_name, make) => {
     expect(await errorKind(api.removeDevice(kim.token, '0'.repeat(16)))).toBe('server');
     await api.removePerson(token, kim.user.id);
   });
+  it('signing in says which household', async () => {
+    const a = await api.login(OWNER, PASSWORD, 'Phone');
+    expect(a.household).toEqual({ id: '1', name: expect.any(String) });
+    expect((await api.me(a.token)).household).toEqual(a.household);
+  });
+
+  it('a household code starts a new, empty household of its own', async () => {
+    const name = somebody();
+    const code = await api.inviteHousehold(token);
+    const sam = await api.join(code.code, 'sams-password', 'Sam’s phone', { name, household: 'Sam’s apartment' });
+    expect(sam.user.name).toBe(name);
+    expect(sam.household).toEqual({ id: expect.any(String), name: 'Sam’s apartment' });
+    expect(sam.household.id).not.toBe('1');
+    expect(sam.serverEmpty).toBe(true); // nothing of anyone else's
+    expect((await api.pull(sam.token, 0)).changes).toEqual([]);
+    // Name + password find the right household again.
+    expect((await api.login(name, 'sams-password', 'Tablet')).household.id).toBe(sam.household.id);
+    // Without a name, only the first household's passwords are tried.
+    expect(await errorKind(api.login('', 'sams-password', 'Old app'))).toBe('wrong-password');
+    expect((await api.renameHousehold(sam.token, ' Sam’s  place ')).name).toBe('Sam’s place');
+  });
+
+  it('households never see or change each other’s data', async () => {
+    const code = await api.inviteHousehold(token);
+    const sam = await api.join(code.code, 'sams-password', 'Sam’s phone', { name: somebody() });
+    expect(sam.household.name).toMatch(/’s home$/);
+    const id = uid();
+    const since = await latestCursor(api, token);
+    await api.push(token, [change(id, 1000, { id, name: 'Ours' })]);
+    // The same id in the other household is a different record.
+    expect(await api.push(sam.token, [change(id, 500, { id, name: 'Theirs' })])).toEqual({ accepted: 1, ignored: 0 });
+    expect((await api.pull(token, since)).changes.map((c) => c.data)).toEqual([{ id, name: 'Ours' }]);
+    expect((await api.pull(sam.token, 0)).changes.map((c) => c.data)).toEqual([{ id, name: 'Theirs' }]);
+  });
+
+  it('people, devices and sign-outs stay inside a household', async () => {
+    const code = await api.inviteHousehold(token);
+    const samName = somebody();
+    const sam = await api.join(code.code, 'sams-password', 'Sam’s phone', { name: samName });
+    const ours = await api.me(token);
+    const theirs = await api.me(sam.token);
+    expect(theirs.people.map((p) => p.name)).toEqual([samName]);
+    expect(ours.people.some((p) => p.name === samName)).toBe(false);
+    const owner = ours.user.id;
+    const samDevice = theirs.people[0].devices[0].id;
+    // Nobody can reach into another household.
+    expect(await errorKind(api.rename(token, sam.user.id, 'Renamed'))).toBe('server');
+    expect(await errorKind(api.newCode(token, sam.user.id))).toBe('server');
+    expect(await errorKind(api.signOutPerson(token, sam.user.id))).toBe('server');
+    expect(await errorKind(api.removePerson(token, sam.user.id))).toBe('server');
+    expect(await errorKind(api.removeDevice(token, samDevice))).toBe('server');
+    expect(await errorKind(api.rename(sam.token, owner, 'Renamed'))).toBe('server');
+    expect(await errorKind(api.pull(sam.token, 0))).toBe('none');
+    // "Sign out every device" is this household's only.
+    await api.logoutAll(sam.token);
+    expect(await errorKind(api.pull(sam.token, 0))).toBe('signed-out');
+    expect(await errorKind(api.pull(token, 0))).toBe('none');
+  });
+
+  it('names are unique across households; a taken name keeps the code usable', async () => {
+    const code = await api.inviteHousehold(token);
+    expect(await errorKind(api.join(code.code, 'sams-password', 'Phone', { name: OWNER }))).toBe('server');
+    const sam = await api.join(code.code, 'sams-password', 'Phone', { name: somebody() });
+    expect(await errorKind(api.invite(sam.token, OWNER))).toBe('server');
+  });
 });

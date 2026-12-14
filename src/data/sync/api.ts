@@ -40,10 +40,24 @@ export interface PersonWithDevices extends Person {
   devices: Device[];
 }
 
+/** A home with its own pantry (docs/FAMILY_PLAN.md). */
+export interface Household {
+  id: string;
+  name: string;
+}
+
 export interface SignedIn {
   token: string;
+  /** This person's household has nothing on the server yet. */
   serverEmpty: boolean;
   user: Person;
+  household: Household;
+}
+
+/** Joining with a household code: you, and what your new household is called. */
+export interface NewHousehold {
+  name: string;
+  household?: string;
 }
 
 /** A one-time code: to join (someone new), or to set a new password. Shown as ABCD-EFGH. */
@@ -65,9 +79,15 @@ export interface ImportedRecipe {
 export interface SyncApi {
   /** A name that matches no one falls back to the password alone. */
   login(name: string, password: string, device: string): Promise<SignedIn>;
-  /** Uses an invite or new-password code, setting this person's password. */
-  join(code: string, password: string, device: string): Promise<SignedIn>;
-  me(token: string): Promise<{ user: Person; people: PersonWithDevices[] }>;
+  /**
+   * Uses an invite or new-password code, setting this person's password. A code that
+   * starts a new household also needs `start`: your name, and the household's.
+   */
+  join(code: string, password: string, device: string, start?: NewHousehold): Promise<SignedIn>;
+  me(token: string): Promise<{ user: Person; household: Household; people: PersonWithDevices[] }>;
+  /** A one-time code for someone to start their own household in this family. */
+  inviteHousehold(token: string): Promise<Code>;
+  renameHousehold(token: string, name: string): Promise<Household>;
   invite(token: string, name: string): Promise<Code>;
   newCode(token: string, userId: string): Promise<Code>;
   rename(token: string, userId: string, name: string): Promise<Person>;
@@ -162,12 +182,20 @@ export class HttpSyncApi implements SyncApi {
     return this.call<SignedIn>('POST', '/login', undefined, { name, password, device });
   }
 
-  join(code: string, password: string, device: string) {
-    return this.call<SignedIn>('POST', '/join', undefined, { code, password, device });
+  join(code: string, password: string, device: string, start?: NewHousehold) {
+    return this.call<SignedIn>('POST', '/join', undefined, { code, password, device, ...start });
   }
 
   me(token: string) {
-    return this.call<{ user: Person; people: PersonWithDevices[] }>('GET', '/me', token);
+    return this.call<{ user: Person; household: Household; people: PersonWithDevices[] }>('GET', '/me', token);
+  }
+
+  inviteHousehold(token: string) {
+    return this.call<Code>('POST', '/households/invite', token, {});
+  }
+
+  renameHousehold(token: string, name: string) {
+    return this.call<Household>('POST', '/household/rename', token, { name });
   }
 
   invite(token: string, name: string) {
