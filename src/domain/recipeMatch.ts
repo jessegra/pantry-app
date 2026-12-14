@@ -75,6 +75,14 @@ const sameWords = (a: string[], b: string[]) => a.length === b.length && a.every
 const containsAll = (haystack: string[], needles: string[]) =>
   needles.length > 0 && needles.every((w) => haystack.includes(w));
 
+/**
+ * Is it food (owner request: "Shaving cream should not be Heavy cream")? As set on the
+ * item, else guessed: the Household category isn't food.
+ */
+export function isFood(item: Pick<Item, 'food' | 'category'>): boolean {
+  return item.food ?? item.category !== 'household';
+}
+
 export type MatchConfidence = 'exact' | 'unsure';
 
 /**
@@ -89,7 +97,7 @@ export function suggestItem(name: string, items: Item[]): { itemId: ID; confiden
   const ing = ingredientWords(name);
   if (!ing.length) return null;
   const scored = items
-    .filter((i) => !i.isLeftover && i.archivedAt == null)
+    .filter((i) => !i.isLeftover && i.archivedAt == null && isFood(i))
     .map((i) => {
       const words = ingredientWords(i.name);
       const score = sameWords(words, ing) ? 2 : containsAll(ing, words) || containsAll(words, ing) ? 1 : 0;
@@ -174,7 +182,8 @@ export function checkIngredient(ing: RecipeIngredient, ctx: PantryContext): Ingr
   if (ing.match === 'item') {
     const items = [ing.itemId, ...(ing.substituteIds ?? [])]
       .map((id) => (id ? ctx.itemsById.get(id) : undefined))
-      .filter((i): i is Item => !!i);
+      // Marked non-food since it was linked: it no longer stands in for an ingredient.
+      .filter((i): i is Item => !!i && isFood(i));
     if (items.length) {
       const checks = items.map((i): IngredientCheck & { status: keyof typeof RANK } => {
         const base = itemStatus(i, ctx);

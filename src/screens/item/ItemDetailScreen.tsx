@@ -9,6 +9,7 @@ import { useNag } from '../../app/nag';
 import { useItem, useStores } from '../../data/hooks';
 import { repo } from '../../data/repo';
 import { useWhoDid } from '../../data/sync';
+import { isFood } from '../../domain/recipeMatch';
 import { relativeTime } from '../../domain/text';
 import { useOptimisticAmount } from '../../data/useOptimisticAmount';
 import {
@@ -170,6 +171,16 @@ export function ItemDetailScreen() {
         <ChangedBy item={item} />
 
         <div className={styles.footer}>
+          {!item.isLeftover && !archived && (
+            <label className={styles.checkRow}>
+              <input
+                type="checkbox"
+                checked={isFood(item)}
+                onChange={(e) => void repo.updateItem(item.id, { food: e.target.checked })}
+              />
+              <span>Food (used in recipes)</span>
+            </label>
+          )}
           {!item.isLeftover && isSetUp(item) && !archived && (
             <>
               <label className={styles.checkRow}>

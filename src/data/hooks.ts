@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { buildInventory, locationLabel, type InventorySection } from '../domain/inventory';
 import { toRows, type Row } from '../domain/layout';
 import { rankRecent } from '../domain/quickAdd';
-import { checkRecipe, missingForShopping, pantryContext, type RecipeCheck } from '../domain/recipeMatch';
+import { checkRecipe, isFood, missingForShopping, pantryContext, type RecipeCheck } from '../domain/recipeMatch';
 import { groupListByStore, isSetUp, type StoreGroup } from '../domain/rules';
 import type { ID, Item, ListEntry, Location, LocationGroup, Recipe, Staple, Store } from '../domain/types';
 import type { PutAwayEntry } from '../domain/trip';
@@ -294,7 +294,10 @@ export function useRecipeEdit(id: ID | undefined): RecipeEditData | null | undef
     if (id && !recipe) return null;
     return {
       recipe,
-      items: items.filter((i) => !i.isLeftover && i.archivedAt == null).sort((a, b) => a.name.localeCompare(b.name)),
+      // Only food can stand in for an ingredient.
+      items: items
+        .filter((i) => !i.isLeftover && i.archivedAt == null && isFood(i))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       staples,
       tags: [...new Set(recipes.flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b)),
     };

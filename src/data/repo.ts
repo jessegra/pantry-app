@@ -91,6 +91,7 @@ export type ItemPatch = Partial<
     | 'preferredStoreId'
     | 'secondaryStoreId'
     | 'noLeftovers'
+    | 'food'
     | 'category'
   >
 >;

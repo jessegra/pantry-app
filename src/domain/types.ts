@@ -65,6 +65,11 @@ export interface Item {
   parentId?: ID;
   /** True = never opened into a leftover (eggs, bananas): no "Open one" button. */
   noLeftovers?: boolean;
+  /**
+   * Food (used in recipes) or not (shaving cream, dish soap). Unset = guessed from the
+   * category (Household isn't food). Non-food items are never matched to a recipe.
+   */
+  food?: boolean;
 
   /** Archived items are hidden from inventory and recoverable. Never hard-deleted. */
   archivedAt?: Timestamp;

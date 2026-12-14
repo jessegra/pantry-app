@@ -1,6 +1,6 @@
 // Adding and editing a recipe (docs/RECIPES_PLAN.md, step 3). Pure.
 import { parseIngredientLine } from './recipeParse';
-import { autoMatch, suggestItem } from './recipeMatch';
+import { autoMatch, isFood, suggestItem } from './recipeMatch';
 import { nameKey } from './text';
 import type { ID, IngredientMatch, Item, Recipe, RecipeIngredient, Staple } from './types';
 
@@ -39,7 +39,8 @@ export function draftIngredients(
   newId: () => ID,
 ): DraftIngredient[] {
   const unused = [...previous];
-  const live = new Set(items.filter((i) => i.archivedAt == null).map((i) => i.id));
+  // A link to an item that's gone, or is marked non-food, needs a new answer.
+  const live = new Set(items.filter((i) => i.archivedAt == null && isFood(i)).map((i) => i.id));
   return text
     .split('\n')
     .map((l) => l.trim())

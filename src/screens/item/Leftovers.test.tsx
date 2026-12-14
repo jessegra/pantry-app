@@ -89,3 +89,37 @@ describe('text size', () => {
     expect(localStorage.getItem('pantry.textSize')).toBe('largest');
   });
 });
+
+describe('food or not', () => {
+  it('a household item starts unticked; ticking or unticking is saved', async () => {
+    const user = userEvent.setup();
+    const { id } = await repo.createItem({ name: 'Shaving cream', locationId: 'loc-cab' });
+    renderAt(`/item/${id}`);
+    const box = await screen.findByRole('checkbox', { name: 'Food (used in recipes)' });
+    expect(box).not.toBeChecked(); // guessed: Household
+    await user.click(box);
+    await waitFor(async () => expect((await repo.db.items.get(id))!.food).toBe(true));
+    await user.click(screen.getByRole('checkbox', { name: 'Food (used in recipes)' }));
+    await waitFor(async () => expect((await repo.db.items.get(id))!.food).toBe(false));
+  });
+
+  it('a non-food item isn’t offered when checking a recipe’s ingredients', async () => {
+    const user = userEvent.setup();
+    await repo.createItem({ name: 'Shaving cream', locationId: 'loc-cab' });
+    await repo.updateItem('it-milk', { food: false }); // pretend: marked non-food
+    renderAt('/recipes/new');
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Cream sauce');
+    await user.type(
+      screen.getByRole('textbox', { name: 'Ingredients, one per line' }),
+      '1 cup cream{Enter}2 cups milk',
+    );
+    await user.click(screen.getByRole('button', { name: 'Check ingredient matches' }));
+    const options = within(screen.getAllByRole('combobox', { name: /Matches/ })[0])
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).not.toContain('Shaving cream');
+    expect(options).not.toContain('Milk');
+    expect(options).toContain('Eggs');
+    expect(screen.queryByText(/Is this your/)).toBeNull(); // nothing non-food suggested
+  });
+});

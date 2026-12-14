@@ -4,6 +4,7 @@ import {
   checkRecipe,
   ingredientStatus,
   ingredientWords,
+  isFood,
   isStapleName,
   missingForShopping,
   pantryContext,
@@ -15,6 +16,7 @@ import type { Item, Recipe, RecipeIngredient } from './types';
 const ctx = pantryContext(seedItems, seedStaples);
 const recipe = (id: string) => seedRecipes.find((r) => r.id === id)!;
 const names = (ings: RecipeIngredient[]) => ings.map((i) => i.name);
+const byIdItem = (id: string) => seedItems.find((i) => i.id === id)!;
 const withItem = (id: string, patch: Partial<Item>) => seedItems.map((i) => (i.id === id ? { ...i, ...patch } : i));
 const ing = (patch: Partial<RecipeIngredient>): RecipeIngredient => ({
   id: 'x',
@@ -176,5 +178,29 @@ describe('add missing to list', () => {
 
   it('nothing for a ready recipe', () => {
     expect(missingForShopping(recipe('rc-flatbread'), ctx, [])).toEqual([]);
+  });
+});
+
+describe('food or not (owner request)', () => {
+  const shaving: Item = { ...byIdItem('it-milk'), id: 'it-shave', name: 'Shaving cream', category: 'household' };
+  const heavy: Item = { ...byIdItem('it-milk'), id: 'it-heavy', name: 'Heavy cream', category: 'dairy' };
+
+  it('household isn’t food unless the item says so; the item’s own setting wins', () => {
+    expect(isFood(shaving)).toBe(false);
+    expect(isFood(heavy)).toBe(true);
+    expect(isFood({ ...shaving, food: true })).toBe(true);
+    expect(isFood({ ...heavy, food: false })).toBe(false);
+  });
+
+  it('a recipe never matches a non-food item', () => {
+    expect(suggestItem('cream', [shaving])).toBeNull();
+    expect(suggestItem('cream', [shaving, heavy])).toMatchObject({ itemId: 'it-heavy' });
+    expect(autoMatch('shaving cream', [{ ...heavy, food: false }], [])).toEqual({ match: 'none', needsReview: true });
+  });
+
+  it('an ingredient linked to an item later marked non-food counts as missing', () => {
+    const items = [...seedItems, { ...shaving, food: false, amount: 5, par: 5, unit: 'can' }];
+    const linked = ing({ name: 'cream', match: 'item', itemId: 'it-shave' });
+    expect(ingredientStatus(linked, pantryContext(items, seedStaples))).toBe('missing');
   });
 });

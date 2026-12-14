@@ -12,3 +12,14 @@ describe('builtInGuess', () => {
     expect(builtInGuess('Lemons')).toBe('produce');
   });
 });
+
+describe('household before food words', () => {
+  it('shaving cream and dish soap are household; tortilla wraps and heavy cream are food', () => {
+    expect(builtInGuess('Shaving cream')).toBe('household');
+    expect(builtInGuess('Dish soap')).toBe('household');
+    expect(builtInGuess('Toothpaste')).toBe('household');
+    expect(builtInGuess('Plastic wrap')).toBe('household');
+    expect(builtInGuess('Heavy cream')).toBe('dairy');
+    expect(builtInGuess('Tortilla wraps')).toBe('grains');
+  });
+});

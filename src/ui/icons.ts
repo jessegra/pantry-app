@@ -45,6 +45,11 @@ export const UI_ICONS = {
 } as const;
 
 const KEYWORDS: [CategoryKey, RegExp][] = [
+  // First, so "shaving cream" or "dish soap" isn't taken for food by "cream" or "dish".
+  [
+    'household',
+    /soap|detergent|paper towel|toilet|sponge|trash bag|\bfoil\b|plastic wrap|cling wrap|shaving|shampoo|conditioner|toothpaste|tooth ?brush|floss|deodorant|lotion|sunscreen|razor|tissue|napkin|bleach|cleaner|wipes|diaper|batter(y|ies)|light ?bulb|laundry|dishwasher|hand sanitizer|cotton (balls?|swabs?)|mouthwash/i,
+  ],
   ['frozen', /\bfrozen\b|ice cream/i],
   ['coffee', /coffee|espresso|\btea\b/i], // before 'canned' so "coffee beans" isn't a can
   ['canned', /\bbeans?\b|\bcanned\b|\btomato(es)? (paste|sauce)\b|\bsoup\b|\btuna\b|chickpea/i],
@@ -56,7 +61,6 @@ const KEYWORDS: [CategoryKey, RegExp][] = [
   ['meat', /chicken|beef|pork|turkey|sausage|bacon|thighs?|steak|fish|salmon/i],
   ['grains', /\brice\b|pasta|quinoa|oats?\b|cereal|bread|tortilla|noodle/i],
   ['produce', /lemon|lime|apple|banana|onion|garlic|potato|carrot|lettuce|berr(y|ies)|avocado/i],
-  ['household', /soap|detergent|paper towel|toilet|sponge|trash bag|foil|wrap/i],
 ];
 
 /**
