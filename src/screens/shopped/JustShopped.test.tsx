@@ -33,7 +33,8 @@ describe('just shopped', () => {
     expect(screen.getByText('Costco')).toBeInTheDocument();
     expect(screen.getByText('List asked for 3 lb')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('3lb');
-    expect(screen.getByText('On hand after: 4 lb')).toBeInTheDocument();
+    // The pantry loads a moment after the trip card ("Not tracked" until then).
+    expect(await screen.findByText('On hand after: 4 lb')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'One more' }));
     expect(screen.getByText('On hand after: 5 lb')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'One fewer' }));
