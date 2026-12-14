@@ -16,7 +16,7 @@ import { ShoppingListScreen } from '../screens/list/ShoppingListScreen';
 import { JustShoppedScreen } from '../screens/shopped/JustShoppedScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { RecipeEditScreen } from '../screens/recipes/RecipeEditScreen';
-import { RecipeScreen } from '../screens/recipes/RecipeScreen';
+import { RecipeScreen, SharedRecipeScreen } from '../screens/recipes/RecipeScreen';
 import { RecipesScreen } from '../screens/recipes/RecipesScreen';
 
 /** Top-level screens: content above the bottom tab bar. */
@@ -82,6 +82,7 @@ function PhoneRoutes() {
         <Route path="recipe/:id" element={<RecipeScreen />} />
         <Route path="recipe/:id/edit" element={<RecipeEditScreen />} />
         <Route path="recipes/new" element={<RecipeEditScreen />} />
+        <Route path="shared/:householdId/:id" element={<SharedRecipeScreen />} />
         <Route path="shopped" element={<JustShoppedScreen />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -94,7 +95,7 @@ function PhoneRoutes() {
  * detail pane (item detail, or "Select an item"). Opening an item keeps the list
  * that opened it on the left. Just shopped takes the whole screen.
  */
-const DETAIL_PATHS = ['/item/:id', '/recipe/:id', '/recipe/:id/edit', '/recipes/new'];
+const DETAIL_PATHS = ['/item/:id', '/recipe/:id', '/recipe/:id/edit', '/recipes/new', '/shared/:householdId/:id'];
 
 function WideRoutes() {
   const location = useLocation();
@@ -126,6 +127,7 @@ function WideRoutes() {
           <Route path="recipe/:id" element={<RecipeScreen />} />
           <Route path="recipe/:id/edit" element={<RecipeEditScreen />} />
           <Route path="recipes/new" element={<RecipeEditScreen />} />
+          <Route path="shared/:householdId/:id" element={<SharedRecipeScreen />} />
           <Route path="*" element={<SelectItem />} />
         </Routes>
       </section>

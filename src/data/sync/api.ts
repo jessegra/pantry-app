@@ -1,4 +1,5 @@
 // The sync server's API (server/api/index.php), and its errors.
+import type { FamilyRecipe } from '../../domain/recipeShare';
 import type { SyncedTable } from './hooks';
 
 export interface Change {
@@ -92,6 +93,8 @@ export interface SyncApi {
   me(token: string): Promise<{ user: Person; household: Household; people: PersonWithDevices[] }>;
   /** A one-time code for someone to start their own household in this family. */
   inviteHousehold(token: string): Promise<Code>;
+  /** Recipes the other households in the family share. */
+  familyRecipes(token: string): Promise<{ recipes: FamilyRecipe[] }>;
   renameHousehold(token: string, name: string): Promise<Household>;
   invite(token: string, name: string): Promise<Code>;
   newCode(token: string, userId: string): Promise<Code>;
@@ -202,6 +205,10 @@ export class HttpSyncApi implements SyncApi {
 
   inviteHousehold(token: string) {
     return this.call<Code>('POST', '/households/invite', token, {});
+  }
+
+  familyRecipes(token: string) {
+    return this.call<{ recipes: FamilyRecipe[] }>('GET', '/family/recipes', token);
   }
 
   renameHousehold(token: string, name: string) {

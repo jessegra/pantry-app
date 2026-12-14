@@ -20,6 +20,8 @@ import {
 import { DIRTY, SYNCED_TABLES, markRemote, onLocalChange, setCurrentUser, stripLocal, type SyncedTable } from './hooks';
 
 const STATE_KEY = 'sync';
+/** Where the family's shared recipes are kept on this phone (see refreshFamilyRecipes). */
+export const FAMILY_RECIPES_KEY = 'familyRecipes';
 /** The household that existed before there were households. */
 const FIRST_HOUSEHOLD = '1';
 const PUSH_BATCH = 200;
@@ -263,6 +265,7 @@ export class SyncEngine {
 
   private async forget() {
     await this.writeState(undefined);
+    await this.db.meta.delete(FAMILY_RECIPES_KEY);
     this.set({
       phase: 'disconnected',
       pending: 0,
@@ -305,6 +308,21 @@ export class SyncEngine {
   /** What a code is for, before using it: the sign-in form asks the right questions. */
   checkCode(code: string): Promise<CodeKind> {
     return this.api.checkCode(code);
+  }
+
+  /**
+   * The other households' shared recipes, kept on this phone (readable offline) for
+   * "Shared with you". A failure here never stops a sync; signed out still counts.
+   */
+  async refreshFamilyRecipes(): Promise<void> {
+    const state = await this.readState();
+    if (!state?.token) return;
+    try {
+      const { recipes } = await this.api.familyRecipes(state.token);
+      await this.db.meta.put({ key: FAMILY_RECIPES_KEY, value: recipes });
+    } catch (e) {
+      if (e instanceof SyncError && e.kind === 'signed-out') throw e;
+    }
   }
 
   /** A one-time code for someone to start their own household in this family. */
@@ -408,6 +426,7 @@ export class SyncEngine {
       await this.push(state.token);
       await this.pull(state);
       await this.refreshPeople();
+      await this.refreshFamilyRecipes();
       const lastSyncAt = this.now();
       await this.writeState({ ...(await this.readState())!, cursor: state.cursor, lastSyncAt });
       this.set({ phase: 'idle', lastSyncAt, pending: await this.pendingCount() });

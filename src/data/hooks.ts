@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { buildInventory, locationLabel, type InventorySection } from '../domain/inventory';
 import { toRows, type Row } from '../domain/layout';
 import { rankRecent } from '../domain/quickAdd';
+import { acceptedOffers, asOffer, offerKey } from '../domain/recipeShare';
 import { checkRecipe, isFood, missingForShopping, pantryContext, type RecipeCheck } from '../domain/recipeMatch';
 import { groupListByStore, isSetUp, type StoreGroup } from '../domain/rules';
 import type { ID, Item, ListEntry, Location, LocationGroup, Recipe, Staple, Store } from '../domain/types';
@@ -225,22 +226,38 @@ export interface RecipesData {
   recipes: RecipeView[];
   /** Every tag in use, alphabetical. */
   tags: string[];
+  /** Other households' shared recipes not yet accepted, checked against this pantry. */
+  shared: SharedRecipeView[];
+}
+
+/** Another household's shared recipe, as it reads against your pantry. */
+export interface SharedRecipeView extends RecipeView {
+  household: { id: ID; name: string };
 }
 
 /** All recipes, each checked against the pantry; updates as the pantry changes. */
 export function useRecipes(): RecipesData | undefined {
   return useLiveQuery(async () => {
-    const [recipes, items, staples] = await Promise.all([
+    const [recipes, items, staples, offers] = await Promise.all([
       db.recipes.toArray(),
       db.items.toArray(),
       db.staples.toArray(),
+      repo.familyRecipeList(),
     ]);
     const ctx = pantryContext(items, staples);
     const views = recipes
       .map((recipe) => ({ recipe, check: checkRecipe(recipe, ctx) }))
       .sort((a, b) => a.recipe.name.localeCompare(b.recipe.name));
     const tags = [...new Set(recipes.flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b));
-    return { recipes: views, tags };
+    const accepted = acceptedOffers(recipes);
+    const shared = offers
+      .filter((o) => !accepted.has(offerKey(o.household.id, o.recipe.id)))
+      .map((o) => {
+        const recipe = asOffer(o, items, staples);
+        return { household: o.household, recipe, check: checkRecipe(recipe, ctx) };
+      })
+      .sort((a, b) => a.recipe.name.localeCompare(b.recipe.name));
+    return { recipes: views, tags, shared };
   }, []);
 }
 
@@ -312,4 +329,28 @@ export function useStaples(): Staple[] | undefined {
 /** Bought things waiting to be added to the pantry or dismissed (Just shopped, Inventory). */
 export function usePutAway(): PutAwayEntry[] | undefined {
   return useLiveQuery(() => repo.putAwayList(), []);
+}
+
+export interface SharedRecipeData extends SharedRecipeView {
+  itemsById: Map<ID, Item>;
+  /** Your copy, if you've accepted it. */
+  acceptedId?: ID;
+}
+
+/** One shared recipe, by its household and id. null = no longer shared (or never was). */
+export function useSharedRecipe(householdId: ID | undefined, id: ID | undefined): SharedRecipeData | null | undefined {
+  return useLiveQuery(async () => {
+    const offers = await repo.familyRecipeList();
+    const offer = offers.find((o) => o.household.id === householdId && o.recipe.id === id);
+    if (!offer) return null;
+    const [own, items, staples] = await Promise.all([db.recipes.toArray(), db.items.toArray(), db.staples.toArray()]);
+    const recipe = asOffer(offer, items, staples);
+    return {
+      household: offer.household,
+      recipe,
+      check: checkRecipe(recipe, pantryContext(items, staples)),
+      itemsById: new Map(items.map((i) => [i.id, i])),
+      acceptedId: acceptedOffers(own).get(offerKey(offer.household.id, offer.recipe.id)),
+    };
+  }, [householdId, id]);
 }

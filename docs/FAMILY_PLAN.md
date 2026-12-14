@@ -1,6 +1,6 @@
 # Family plan: a recipe library shared across households
 
-Status: steps 1–2 built (Dec 2026): households, and inviting one. Next: step 3, family recipes.
+Status: steps 1–3 built (Dec 2026): households, inviting one, family recipes. Step 4 (two households end to end in CI) next.
 
 Goal (owner request): family members in other homes, each with their own pantry, share
 a recipe collection. Today the server holds exactly one household: everyone who signs

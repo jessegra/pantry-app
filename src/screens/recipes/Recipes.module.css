@@ -521,3 +521,51 @@ button.edit {
 .source {
   overflow-wrap: anywhere;
 }
+
+/* Family recipes (docs/FAMILY_PLAN.md) */
+.shareBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px var(--gutter) 24px;
+  padding: 8px 14px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-input);
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  font-weight: var(--weight-medium);
+}
+
+.checkRow input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.sharedBy {
+  color: var(--color-primary-strong);
+  font-weight: var(--weight-medium);
+}
+
+.acceptBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 var(--gutter) 12px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-control);
+}
+
+.acceptBox a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: var(--weight-semibold);
+}

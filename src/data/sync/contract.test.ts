@@ -316,4 +316,41 @@ describe.each(apis)('sync contract: %s', (_name, make) => {
     // Joining still works after checking.
     expect((await api.join(person.code, 'first-password', 'Phone')).user.name).toBe(name);
   });
+  it('family recipes: only ones switched to shared, from other households, without their links', async () => {
+    const code = await api.inviteHousehold(token);
+    const sam = await api.join(code.code, 'sams-password', 'Phone', { name: somebody(), household: 'Sam’s place' });
+    const shared = uid();
+    const secret = uid();
+    const recipe = (id: string, isShared: boolean) => ({
+      tbl: 'recipes' as const,
+      id,
+      deleted: false,
+      updatedAt: 1000,
+      data: {
+        id,
+        name: `Tacos ${id}`,
+        shared: isShared,
+        updatedBy: '1',
+        ingredients: [{ id: 'i1', name: 'beans', match: 'item', itemId: 'it-beans', substituteIds: ['it-x'] }],
+      },
+    });
+    await api.push(token, [recipe(shared, true), recipe(secret, false)]);
+    const seen = (await api.familyRecipes(sam.token)).recipes.filter((r) => [shared, secret].includes(r.recipe.id));
+    expect(seen).toEqual([
+      {
+        household: { id: '1', name: expect.any(String) },
+        recipe: {
+          id: shared,
+          name: `Tacos ${shared}`,
+          shared: true,
+          ingredients: [{ id: 'i1', name: 'beans', match: 'item' }],
+        },
+      },
+    ]);
+    // Your own aren't offered back to you.
+    expect((await api.familyRecipes(token)).recipes.some((r) => r.recipe.id === shared)).toBe(false);
+    // Switched off, or deleted: no longer offered.
+    await api.push(token, [{ ...recipe(shared, false), updatedAt: 2000 }]);
+    expect((await api.familyRecipes(sam.token)).recipes.some((r) => r.recipe.id === shared)).toBe(false);
+  });
 });

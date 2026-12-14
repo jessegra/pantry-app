@@ -17,11 +17,14 @@ import { defaultCategories, guessCategory } from '../domain/categories';
 import { buildInventory } from '../domain/inventory';
 import { RECENT_WINDOW_MS } from '../domain/quickAdd';
 import { cleanRecipeInput, recipeProblem, type RecipeInput } from '../domain/recipeEdit';
+import { acceptedOffers, copyOf, offerKey, type FamilyRecipe } from '../domain/recipeShare';
 import { missingForShopping, pantryContext } from '../domain/recipeMatch';
 import { findDuplicates, nameKey } from '../domain/text';
 import { houseOrder, mergePutAway, tripOrder, type PutAwayEntry } from '../domain/trip';
 
 const PUT_AWAY_KEY = 'putAway';
+/** Written by the sync engine (FAMILY_RECIPES_KEY there): the family's shared recipes. */
+const FAMILY_RECIPES_KEY = 'familyRecipes';
 import {
   sampleRecipesFor,
   seedGroups,
@@ -328,6 +331,47 @@ export class Repo {
   async deleteStaple(id: ID): Promise<void> {
     const { db } = this;
     await db.transaction('rw', db.staples, db.tombstones, () => db.staples.delete(id));
+  }
+
+  // ---------- Family recipes (docs/FAMILY_PLAN.md, step 3) ----------
+
+  /** Offer this recipe to the other households in the family, or stop offering it. */
+  async setRecipeShared(id: ID, shared: boolean): Promise<void> {
+    const { db } = this;
+    await db.transaction('rw', db.recipes, async () => {
+      const recipe = await db.recipes.get(id);
+      if (!recipe) return;
+      // Off: the field goes, so the recipe reads as it did before sharing.
+      const { shared: _s, ...rest } = recipe;
+      void _s;
+      await db.recipes.put({ ...rest, ...(shared && { shared: true }), updatedAt: this.now() });
+    });
+  }
+
+  /** The family's shared recipes as last fetched by sync (empty until then). */
+  async familyRecipeList(): Promise<FamilyRecipe[]> {
+    return ((await this.db.meta.get(FAMILY_RECIPES_KEY))?.value as FamilyRecipe[] | undefined) ?? [];
+  }
+
+  /**
+   * Accept another household's shared recipe: your own copy, matched to your pantry,
+   * yours to change. Accepting it again gives back the copy you already have.
+   */
+  async acceptSharedRecipe(householdId: ID, recipeId: ID): Promise<ID | null> {
+    const { db } = this;
+    return db.transaction('rw', db.recipes, db.items, db.staples, db.meta, async () => {
+      const offer = (await this.familyRecipeList()).find(
+        (o) => o.household.id === householdId && o.recipe.id === recipeId,
+      );
+      if (!offer) return null;
+      const own = await db.recipes.toArray();
+      const already = acceptedOffers(own).get(offerKey(householdId, recipeId));
+      if (already) return already;
+      const [items, staples] = await Promise.all([db.items.toArray(), db.staples.toArray()]);
+      const copy = copyOf(offer, own, items, staples, () => this.id(), this.now());
+      await db.recipes.add(copy);
+      return copy.id;
+    });
   }
 
   // ---------- Put away (owner request) ----------

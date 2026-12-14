@@ -9,6 +9,7 @@
 //   GET  /api/pull?since=&limit -> { changes, cursor, more }
 //   GET  /api/me                -> { user, household, people: [{ id, name, devices }] }
 //   POST /api/household/rename  { name }
+//   GET  /api/family/recipes    -> { recipes: [{ household, recipe }] }: other households' shared ones
 //   POST /api/households/invite -> { name, code, expiresAt }: someone starts their own household
 //   POST /api/invite            { name } -> { name, code, expiresAt }
 //   POST /api/people/code       { userId } -> { name, code, expiresAt } (a forgotten password)
@@ -72,6 +73,9 @@ try {
             break;
         case 'POST /invite':
             send_json(200, people_invite($pdo, auth_require($pdo), read_json()));
+            break;
+        case 'GET /family/recipes':
+            send_json(200, family_recipes($pdo, auth_require($pdo)));
             break;
         case 'POST /households/invite':
             send_json(200, households_invite($pdo, auth_require($pdo)));

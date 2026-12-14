@@ -15,6 +15,7 @@ import {
   type SignedIn,
   type SyncApi,
 } from './api';
+import type { Recipe } from '../../domain/types';
 import { SYNCED_TABLES } from './hooks';
 
 const DAY = 24 * 3600 * 1000;
@@ -221,6 +222,37 @@ export class FakeSyncApi implements SyncApi {
   async inviteHousehold(token: string) {
     const me = this.guard('inviteHousehold', token)!;
     return this.storeCode({ kind: 'household', createdBy: me.userId, expiresAt: this.now() + DAY }, 'a new household');
+  }
+
+  async familyRecipes(token: string) {
+    const me = this.guard('familyRecipes', token)!;
+    const family = this.households.find((h) => h.id === me.householdId)?.familyId;
+    if (!family) return { recipes: [] };
+    const inFamily = new Set(this.households.filter((h) => h.familyId === family).map((h) => h.id));
+    const recipes = [...this.records.values()]
+      .filter(
+        (r) =>
+          r.tbl === 'recipes' &&
+          !r.deleted &&
+          r.householdId !== me.householdId &&
+          inFamily.has(r.householdId) &&
+          (r.data as { shared?: unknown } | null)?.shared === true,
+      )
+      .map((r) => {
+        // Like the server: no pantry links, no who-changed-what.
+        const { createdBy: _c, updatedBy: _u, ...recipe } = structuredClone(r.data) as Record<string, unknown>;
+        void _c;
+        void _u;
+        recipe.ingredients = ((recipe.ingredients as Array<Record<string, unknown>>) ?? []).map(
+          ({ itemId: _i, substituteIds: _s, ...ing }) => {
+            void _i;
+            void _s;
+            return ing;
+          },
+        );
+        return { household: this.household(r.householdId), recipe: recipe as unknown as Recipe };
+      });
+    return { recipes };
   }
 
   async renameHousehold(token: string, name: string) {

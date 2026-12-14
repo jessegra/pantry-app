@@ -519,3 +519,45 @@ function people_remove_device(PDO $pdo, Session $s, array $body): void
         throw new HttpError(404, 'No such device');
     }
 }
+
+// ---------- Family recipes (docs/FAMILY_PLAN.md, step 3) ----------
+
+/**
+ * Recipes the other households in this family share (their "Share with family"
+ * switch is on). Only those: never their pantry, list, people or unshared recipes.
+ * Their pantry links and who-changed-what are left out; they mean nothing elsewhere.
+ * -> { recipes: [{ household: { id, name }, recipe }] }
+ */
+function family_recipes(PDO $pdo, Session $s): array
+{
+    $stmt = $pdo->prepare('SELECT family_id FROM households WHERE id = ?');
+    $stmt->execute([$s->householdId]);
+    $family = $stmt->fetchColumn();
+    if ($family === false || $family === null) {
+        return ['recipes' => []];
+    }
+    $stmt = $pdo->prepare(
+        "SELECT r.household_id, h.name, r.data FROM records r JOIN households h ON h.id = r.household_id
+         WHERE h.family_id = ? AND r.household_id <> ? AND r.tbl = 'recipes' AND r.deleted = 0
+         ORDER BY h.name, r.household_id"
+    );
+    $stmt->execute([(int) $family, $s->householdId]);
+    $out = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $recipe = json_decode((string) $row['data'], true);
+        if (!is_array($recipe) || ($recipe['shared'] ?? false) !== true) {
+            continue;
+        }
+        unset($recipe['createdBy'], $recipe['updatedBy']);
+        if (is_array($recipe['ingredients'] ?? null)) {
+            foreach ($recipe['ingredients'] as &$ing) {
+                if (is_array($ing)) {
+                    unset($ing['itemId'], $ing['substituteIds']);
+                }
+            }
+            unset($ing);
+        }
+        $out[] = ['household' => ['id' => (string) $row['household_id'], 'name' => $row['name']], 'recipe' => $recipe];
+    }
+    return ['recipes' => $out];
+}

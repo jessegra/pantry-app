@@ -196,6 +196,10 @@ export interface Recipe {
   notes?: string;
   /** Where it was imported from (a web page). */
   sourceUrl?: string;
+  /** Offered to the other households in the family (docs/FAMILY_PLAN.md). */
+  shared?: boolean;
+  /** An accepted copy of another household's shared recipe: whose, and which. */
+  copiedFrom?: { householdId: ID; householdName: string; recipeId: ID };
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

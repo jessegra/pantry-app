@@ -47,6 +47,7 @@ export function RecipesScreen() {
 
   const all = data?.recipes ?? [];
   const shown = all.filter((v) => matches(v, query, tag));
+  const sharedShown = (data?.shared ?? []).filter((v) => matches(v, query, tag));
 
   return (
     <>
@@ -121,6 +122,29 @@ export function RecipesScreen() {
             </section>
           );
         })}
+        {sharedShown.length > 0 && (
+          <section aria-labelledby="rs-shared">
+            <h2 id="rs-shared" className={styles.sectionHeader}>
+              <span>Shared with you</span>
+              <span className={styles.count}>{sharedShown.length}</span>
+            </h2>
+            {sharedShown.map((v) => (
+              <Link
+                key={`${v.household.id}/${v.recipe.id}`}
+                to={`/shared/${v.household.id}/${v.recipe.id}`}
+                className={styles.row}
+                data-readiness={v.check.readiness}
+              >
+                <span className={styles.rowText}>
+                  <span className={styles.rowName}>{v.recipe.name}</span>
+                  <span className={styles.rowMeta}>{recipeSummary(v)}</span>
+                  <span className={styles.rowTags}>from {v.household.name}</span>
+                </span>
+                <Icon name="chevronRight" size={16} strokeWidth={2} className={styles.chevron} />
+              </Link>
+            ))}
+          </section>
+        )}
       </ScreenBody>
     </>
   );
