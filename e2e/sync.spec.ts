@@ -23,10 +23,10 @@ const status = (page: Page) => syncRegion(page).getByRole('status').first();
 
 /** In-app navigation (works offline too). */
 async function goTo(page: Page, tab: 'Inventory' | 'List' | 'Recipes' | 'Settings') {
-  // On a phone, detail screens (a recipe) hide the tabs: back out first.
+  // On a phone, a recipe hides the tabs: back out first.
   const nav = page.getByRole('navigation', { name: 'Main' });
   if (!(await nav.isVisible())) {
-    await page.getByRole('banner').getByRole('link').first().click();
+    await page.getByRole('link', { name: 'Recipes', exact: true }).click(); // the top bar's back link
     await expect(nav).toBeVisible();
   }
   await page
