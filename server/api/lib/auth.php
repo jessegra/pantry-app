@@ -418,7 +418,7 @@ function people_join(PDO $pdo, array $body): array
             }
             $householdName = is_string($body['household'] ?? null) && trim($body['household']) !== ''
                 ? clean_name($body['household'], HOUSEHOLD_NAME_MAX, 'A household name')
-                : "$name’s home";
+                : "{$name}’s home"; // braces: PHP would read the ’ as part of the variable's name
             // In the same family as the household that invited them.
             $family = $pdo->prepare('SELECT h.family_id FROM households h JOIN users u ON u.household_id = h.id WHERE u.id = ?');
             $family->execute([(int) $invite['created_by']]);
