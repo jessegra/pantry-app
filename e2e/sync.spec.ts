@@ -7,6 +7,9 @@ import { devices, expect, test, type Browser, type Page } from '@playwright/test
 
 const PASSWORD = process.env.PANTRY_API_PASSWORD ?? 'ci-household-password';
 
+// One server for the whole file: the second test uses the household the first one made.
+test.describe.configure({ mode: 'serial' });
+
 async function newPhone(browser: Browser, baseURL: string): Promise<Page> {
   const context = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL });
   const page = await context.newPage();
@@ -19,7 +22,7 @@ const syncRegion = (page: Page) => page.getByRole('region', { name: 'Sync' });
 const status = (page: Page) => syncRegion(page).getByRole('status').first();
 
 /** In-app navigation (works offline too). */
-async function goTo(page: Page, tab: 'Inventory' | 'List' | 'Settings') {
+async function goTo(page: Page, tab: 'Inventory' | 'List' | 'Recipes' | 'Settings') {
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: new RegExp(`^${tab}`) })
@@ -148,4 +151,98 @@ test('two phones stay in step through the real server', async ({ browser, baseUR
 
   await a.context().close();
   await b.context().close();
+});
+
+// Family recipes step 4 (docs/FAMILY_PLAN.md): a second household, started from a code,
+// sees a recipe the first one shares, checked against its own pantry, and accepts a copy.
+test('another household sees a shared recipe and accepts a copy', async ({ browser, baseURL }) => {
+  // The owner again, on a new phone (the household from the first test).
+  const home = await newPhone(browser, baseURL!);
+  await connect(
+    home,
+    'Owner tablet',
+    { name: 'Owner', password: PASSWORD },
+    { dialog: 'Use the pantry on the server?', button: 'Use the server’s' },
+  );
+  await expect(syncRegion(home)).toContainText('Home');
+
+  // The owner invites a household.
+  await syncRegion(home).getByRole('button', { name: 'Invite a household' }).click();
+  const invite = home.getByRole('dialog', { name: 'Code for a new household' });
+  const code = (await invite.getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/).textContent())!;
+  await invite.getByRole('button', { name: 'Done' }).click();
+
+  // Sam starts his own household from it, on his phone's sample pantry.
+  const sam = await newPhone(browser, baseURL!);
+  await goTo(sam, 'Settings');
+  const region = syncRegion(sam);
+  await region.getByRole('button', { name: 'I have a code' }).click();
+  await region.getByLabel('Invite or sign-in code').fill(code);
+  await region.getByRole('button', { name: 'Next' }).click();
+  await expect(region).toContainText('This code starts your own household');
+  await region.getByLabel('Your name').fill('Sam');
+  await region.getByLabel('Name for your household').fill('Sam’s apartment');
+  await region.getByLabel('Choose a password').fill('sams-own-password');
+  await region.getByLabel('Name for this device').fill('Sam’s phone');
+  await region.getByRole('button', { name: 'Start my household' }).click();
+  await sam.getByRole('dialog', { name: 'Start your pantry' }).getByRole('button', { name: 'Start' }).click();
+  await expect(status(sam)).toHaveText('Synced just now');
+  await expect(syncRegion(sam)).toContainText('Sam’s apartment');
+
+  // Separate pantries: the owner's Black beans are at 2 (first test); Sam's sample has 3.
+  await goTo(sam, 'Inventory');
+  await expect(sam.getByRole('slider', { name: 'Black beans', exact: true })).toHaveAttribute(
+    'aria-valuetext',
+    '3 cans of 8',
+  );
+  // Sam is out of chicken thighs; the owner has 1 lb.
+  await tapBar(sam, 'Chicken thighs', 'left');
+  await expect(sam.getByRole('slider', { name: 'Chicken thighs', exact: true })).toHaveAttribute(
+    'aria-valuetext',
+    '0 lb of 4, out',
+  );
+  await syncNow(sam);
+
+  // Nothing is offered until the owner switches sharing on.
+  await goTo(sam, 'Recipes');
+  await expect(sam.getByRole('heading', { level: 1, name: 'Recipes' })).toBeVisible();
+  await expect(sam.getByRole('region', { name: /^Shared with you/ })).toHaveCount(0);
+
+  // The owner shares Chicken tacos.
+  await goTo(home, 'Recipes');
+  await home.getByRole('link', { name: /^Chicken tacos/ }).click();
+  await expect(home.getByRole('heading', { level: 1, name: 'Chicken tacos' })).toBeVisible();
+  await home.getByRole('checkbox', { name: 'Share with family' }).check();
+  await syncNow(home);
+
+  // Sam sees the offer, checked against his pantry (chicken is missing for him).
+  await syncNow(sam);
+  await goTo(sam, 'Recipes');
+  const shared = sam.getByRole('region', { name: /^Shared with you/ });
+  const offer = shared.getByRole('link', { name: /^Chicken tacos/ });
+  await expect(offer).toContainText('from Home');
+  await expect(offer).toContainText('Missing: chicken thighs, small tortillas, shredded cheese, onion');
+
+  // Read-only, then Accept: his own copy (named apart from his sample Chicken tacos).
+  await offer.click();
+  await expect(sam.getByText('Shared by Home')).toBeVisible();
+  await expect(sam.getByRole('link', { name: 'Edit' })).toHaveCount(0);
+  await sam.getByRole('button', { name: 'Accept: add to my recipes' }).click();
+  await expect(sam.getByRole('heading', { level: 1, name: 'Chicken tacos (from Home)' })).toBeVisible();
+  await expect(sam.getByText(/Accepted from Home: this copy is yours to change./)).toBeVisible();
+  await expect(sam.getByRole('link', { name: 'Chicken thighs' })).toBeVisible(); // linked to his own item
+  await expect(sam.getByRole('link', { name: 'Edit' })).toBeVisible();
+
+  // Accepted: it leaves "Shared with you"; his copy syncs to his household only.
+  await goTo(sam, 'Recipes');
+  await expect(sam.getByRole('link', { name: /^Chicken tacos \(from Home\)/ })).toBeVisible();
+  await expect(sam.getByRole('region', { name: /^Shared with you/ })).toHaveCount(0);
+  await syncNow(sam);
+  await syncNow(home);
+  await goTo(home, 'Recipes');
+  await expect(home.getByRole('link', { name: /^Chicken tacos/ })).toHaveCount(1);
+  await expect(home.getByRole('region', { name: /^Shared with you/ })).toHaveCount(0); // Sam shared nothing
+
+  await home.context().close();
+  await sam.context().close();
 });
