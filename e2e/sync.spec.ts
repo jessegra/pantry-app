@@ -212,7 +212,10 @@ test('another household sees a shared recipe and accepts a copy', async ({ brows
   await goTo(home, 'Recipes');
   await home.getByRole('link', { name: /^Chicken tacos/ }).click();
   await expect(home.getByRole('heading', { level: 1, name: 'Chicken tacos' })).toBeVisible();
-  await home.getByRole('checkbox', { name: 'Share with family' }).check();
+  // Saved to the phone's database first, then shown ticked: click, then wait for it.
+  const share = home.getByRole('checkbox', { name: 'Share with family' });
+  await share.click();
+  await expect(share).toBeChecked();
   await syncNow(home);
 
   // Sam sees the offer, checked against his pantry (chicken is missing for him).
