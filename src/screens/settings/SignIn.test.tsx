@@ -5,10 +5,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../../app/App';
 import { resetNagSession } from '../../app/nag';
+import { PantryDB } from '../../data/db';
 import { repo } from '../../data/repo';
 import { getSync, setSync } from '../../data/sync';
 import { SyncEngine } from '../../data/sync/engine';
 import { FakeSyncApi } from '../../data/sync/fakeApi';
+
+let server: FakeSyncApi;
 
 // A sign-in's catch-up sync runs on after the test; let it finish before the next test clears the database.
 afterEach(() => getSync().idle());
@@ -18,7 +21,8 @@ beforeEach(async () => {
   resetNagSession();
   await Promise.all(repo.db.tables.map((t) => t.clear()));
   await repo.loadSampleData();
-  const engine = new SyncEngine(repo.db, new FakeSyncApi('test-household-password'));
+  server = new FakeSyncApi('test-household-password');
+  const engine = new SyncEngine(repo.db, server);
   setSync(engine);
   await engine.load();
 });
@@ -46,8 +50,14 @@ describe('sign-in form', () => {
     await user.click(toggle);
     expect(field).toHaveAttribute('type', 'password');
     // The code form's new password has one too.
+    const owner = new SyncEngine(new PantryDB(`owner-${crypto.randomUUID()}`), server);
+    await owner.signIn('Owner', 'test-household-password', 'Phone');
+    await owner.startWithThisDevice();
+    const { code } = await owner.invite('Kim');
     await user.click(within(region).getByRole('button', { name: 'I have a code' }));
-    expect(within(region).getByRole('button', { name: 'Show password' })).toBeInTheDocument();
+    await user.type(within(region).getByRole('textbox', { name: 'Invite or sign-in code' }), code);
+    await user.click(within(region).getByRole('button', { name: 'Next' }));
+    expect(await within(region).findByRole('button', { name: 'Show password' })).toBeInTheDocument();
   });
 
   it('explains a forgotten password', async () => {

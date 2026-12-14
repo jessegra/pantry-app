@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { guessDeviceName, getSync, useSyncStatus } from '../../data/sync';
 import { SyncError } from '../../data/sync/api';
+import type { CodeKind } from '../../data/sync/api';
 import type { SignInStep } from '../../data/sync/engine';
 import { plural } from '../../domain/text';
 import { Button } from '../../ui/Button';
@@ -51,7 +52,7 @@ function signInError(e: unknown): string {
   }
 }
 
-type Choice = { serverEmpty: boolean } | null;
+type Choice = { serverEmpty: boolean; newHousehold?: boolean } | null;
 type Confirm = 'signOut' | 'signOutEverywhere' | null;
 
 /** Settings → More → Sync (docs/SYNC_PLAN.md). */
@@ -63,6 +64,10 @@ export function SyncSection() {
   const [step, setStep] = useState<SignInStep | null>(null);
   const [name, setName] = useState(status.user?.name ?? '');
   const [code, setCode] = useState('');
+  // What the code turned out to be, after Next: the questions that follow depend on it.
+  const [codeKind, setCodeKind] = useState<CodeKind | null>(null);
+  const [newName, setNewName] = useState('');
+  const [householdName, setHouseholdName] = useState('');
   const [password, setPassword] = useState('');
   const [device, setDevice] = useState(guessDeviceName);
   const [error, setError] = useState('');
@@ -80,6 +85,17 @@ export function SyncSection() {
   const signedOut = status.phase === 'signed-out';
   const connected = !signedOut && status.phase !== 'disconnected';
 
+  /** Step one of a code: what is it for? (Nothing is used up.) */
+  const checkCode = () =>
+    submit(async () => {
+      setError('');
+      try {
+        setCodeKind(await sync.checkCode(code));
+      } catch (e) {
+        setError(signInError(e));
+      }
+    });
+
   const signIn = () =>
     submit(async () => {
       setError('');
@@ -95,12 +111,17 @@ export function SyncSection() {
       });
       try {
         const dev = device.trim() || guessDeviceName();
+        const start =
+          codeKind?.kind === 'household' ? { name: newName.trim(), household: householdName.trim() } : undefined;
         const attempt =
-          mode === 'code' ? sync.join(code, password, dev, onStep) : sync.signIn(name.trim(), password, dev, onStep);
+          mode === 'code'
+            ? sync.join(code, password, dev, onStep, start)
+            : sync.signIn(name.trim(), password, dev, onStep);
         const { serverEmpty, resumed } = await Promise.race([attempt, tooLong]);
         setPassword('');
         setCode('');
-        if (!resumed) setChoice({ serverEmpty });
+        setCodeKind(null);
+        if (!resumed) setChoice({ serverEmpty, newHousehold: !!start });
       } catch (e) {
         setError(signInError(e));
       } finally {
@@ -144,7 +165,7 @@ export function SyncSection() {
           className={styles.syncBox}
           onSubmit={(e) => {
             e.preventDefault();
-            void signIn();
+            void (mode === 'code' && !codeKind ? checkCode() : signIn());
           }}
         >
           <p className={styles.footnoteTight}>
@@ -170,22 +191,53 @@ export function SyncSection() {
               </label>
               <PasswordField label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
             </>
+          ) : !codeKind ? (
+            <label className={sheetStyles.field}>
+              <span className={sheetStyles.label}>Invite or sign-in code</span>
+              <input
+                className={sheetStyles.textInput}
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="ABCD-EFGH"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
           ) : (
             <>
-              <label className={sheetStyles.field}>
-                <span className={sheetStyles.label}>Invite or sign-in code</span>
-                <input
-                  className={sheetStyles.textInput}
-                  autoComplete="one-time-code"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="ABCD-EFGH"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </label>
+              <p className={styles.codeFor} role="status">
+                {codeKind.kind === 'person'
+                  ? `Joining as ${codeKind.name}.`
+                  : codeKind.kind === 'reset'
+                    ? `A new password for ${codeKind.name}.`
+                    : 'This code starts your own household, with its own pantry, list and recipes. Nobody else sees them.'}
+              </p>
+              {codeKind.kind === 'household' && (
+                <>
+                  <label className={sheetStyles.field}>
+                    <span className={sheetStyles.label}>Your name</span>
+                    <input
+                      className={sheetStyles.textInput}
+                      autoComplete="username"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                    />
+                  </label>
+                  <label className={sheetStyles.field}>
+                    <span className={sheetStyles.label}>Name for your household</span>
+                    <input
+                      className={sheetStyles.textInput}
+                      autoComplete="off"
+                      placeholder={newName.trim() ? `${newName.trim()}’s home` : 'My apartment'}
+                      value={householdName}
+                      onChange={(e) => setHouseholdName(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
               <PasswordField
-                label="Choose a password"
+                label={codeKind.kind === 'reset' ? 'Choose a new password' : 'Choose a password'}
                 autoComplete="new-password"
                 value={password}
                 onChange={setPassword}
@@ -193,7 +245,7 @@ export function SyncSection() {
               />
             </>
           )}
-          {!signedOut && (
+          {!signedOut && (mode === 'password' || codeKind) && (
             <label className={sheetStyles.field}>
               <span className={sheetStyles.label}>Name for this device</span>
               <input className={sheetStyles.textInput} value={device} onChange={(e) => setDevice(e.target.value)} />
@@ -206,24 +258,54 @@ export function SyncSection() {
           )}
           <Button
             type="submit"
-            disabled={!password || (mode === 'code' && (!code.trim() || password.length < 8)) || busy}
+            disabled={
+              busy ||
+              (mode === 'password'
+                ? !password
+                : !codeKind
+                  ? !code.trim()
+                  : password.length < 8 || (codeKind.kind === 'household' && !newName.trim()))
+            }
           >
             {busy
-              ? step === 'saving'
-                ? 'Saving on this phone…'
-                : 'Checking with the server…'
+              ? mode === 'code' && !codeKind
+                ? 'Checking the code…'
+                : step === 'saving'
+                  ? 'Saving on this phone…'
+                  : 'Checking with the server…'
               : mode === 'code'
-                ? 'Join'
+                ? !codeKind
+                  ? 'Next'
+                  : codeKind.kind === 'household'
+                    ? 'Start my household'
+                    : codeKind.kind === 'reset'
+                      ? 'Set password'
+                      : 'Join'
                 : signedOut
                   ? 'Sign in again'
                   : 'Connect'}
           </Button>
+          {codeKind && (
+            <Button
+              variant="text"
+              size={44}
+              className={styles.textLeft}
+              onClick={() => {
+                setCodeKind(null);
+                setPassword('');
+                setError('');
+              }}
+            >
+              Use a different code
+            </Button>
+          )}
           <Button
             variant="text"
             size={44}
             className={styles.textLeft}
             onClick={() => {
               setMode(mode === 'code' ? 'password' : 'code');
+              setCodeKind(null);
               setPassword('');
               setError('');
             }}
@@ -262,7 +344,13 @@ export function SyncSection() {
         </form>
       )}
 
-      {choice && <FirstConnection serverEmpty={choice.serverEmpty} onDone={() => setChoice(null)} />}
+      {choice && (
+        <FirstConnection
+          serverEmpty={choice.serverEmpty}
+          newHousehold={!!choice.newHousehold}
+          onDone={() => setChoice(null)}
+        />
+      )}
 
       {confirm === 'signOut' && (
         <ConfirmSheet
@@ -276,7 +364,7 @@ export function SyncSection() {
       {confirm === 'signOutEverywhere' && (
         <ConfirmSheet
           title="Sign out every device?"
-          consequence="For a lost phone. Every device of everyone, this one included, needs to sign in again. Nothing on any of them is lost."
+          consequence="For a lost phone. Every device of everyone in your household, this one included, needs to sign in again. Nothing on any of them is lost."
           confirmLabel="Sign out all"
           onConfirm={async () => {
             try {
@@ -293,7 +381,16 @@ export function SyncSection() {
 }
 
 /** After the password: upload this pantry (empty server) or take the server's. */
-function FirstConnection({ serverEmpty, onDone }: { serverEmpty: boolean; onDone: () => void }) {
+function FirstConnection({
+  serverEmpty,
+  newHousehold,
+  onDone,
+}: {
+  serverEmpty: boolean;
+  /** Just started a household with a code: its pantry starts from this phone's. */
+  newHousehold: boolean;
+  onDone: () => void;
+}) {
   const sync = getSync();
   const [busy, submit] = useSubmitOnce();
   const [saved, setSaved] = useState('');
@@ -312,15 +409,19 @@ function FirstConnection({ serverEmpty, onDone }: { serverEmpty: boolean; onDone
       <Sheet
         open
         onClose={cancel}
-        title="Upload this pantry?"
-        description="Nothing is on the server yet. This device's pantry, list, locations and stores become the shared copy that your other phones use."
+        title={newHousehold ? 'Start your pantry' : 'Upload this pantry?'}
+        description={
+          newHousehold
+            ? 'Your household starts with what’s on this phone. On a new phone that’s the sample pantry (Milk, Eggs, a few stores and recipes): change or delete it as you go.'
+            : "Nothing is on the server yet. This device's pantry, list, locations and stores become the shared copy that your other phones use."
+        }
         actions={
           <>
             <Button variant="neutral" onClick={cancel}>
               Cancel
             </Button>
             <Button onClick={() => void start(() => sync.startWithThisDevice())} disabled={busy}>
-              Upload
+              {newHousehold ? 'Start' : 'Upload'}
             </Button>
           </>
         }

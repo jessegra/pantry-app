@@ -176,6 +176,17 @@ export class FakeSyncApi implements SyncApi {
     return this.issue(user, device);
   }
 
+  async checkCode(code: string) {
+    this.guard('checkCode');
+    const invite = this.invites.get(codeKey(code));
+    if (!invite || invite.expiresAt <= this.now())
+      throw new SyncError('wrong-code', 'That code isn’t right, or it has expired');
+    if (invite.userId) return { kind: 'reset' as const, name: this.person(invite.userId).name };
+    return invite.kind === 'household'
+      ? { kind: 'household' as const }
+      : { kind: 'person' as const, name: invite.name! };
+  }
+
   async me(token: string) {
     const d = this.guard('me', token)!;
     const devices = [...this.devices.entries()]

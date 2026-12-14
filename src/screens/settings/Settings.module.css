@@ -515,3 +515,26 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* After Next: what the code is for */
+.codeFor {
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-strong);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.householdRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.householdText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}

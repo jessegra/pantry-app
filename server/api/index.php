@@ -2,6 +2,7 @@
 // Pantry sync API (PHP 8.4, MySQL 5.7). See docs/SYNC_PLAN.md.
 //   GET  /api/health            no auth; is PHP + the database working
 //   POST /api/login             { name, password, device } -> { token, serverEmpty, user, household }
+//   POST /api/code              { code } -> { kind: person|reset|household, name? } (doesn't use it)
 //   POST /api/join              { code, password, device, name?, household? } -> same as login
 //                               (name and household: a code that starts a new household)
 //   POST /api/push              { changes: [...] } -> { accepted, ignored }
@@ -59,6 +60,9 @@ try {
     switch ("$method $route") {
         case 'POST /login':
             send_json(200, auth_login($pdo, read_json()));
+            break;
+        case 'POST /code':
+            send_json(200, people_check_code($pdo, read_json()));
             break;
         case 'POST /join':
             send_json(200, people_join($pdo, read_json()));

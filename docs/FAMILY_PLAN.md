@@ -1,7 +1,6 @@
 # Family plan: a recipe library shared across households
 
-Status: decisions made (Dec 2026). Households first (steps 1–2: the owner's son gets
-his own apartment pantry), then family recipes (step 3).
+Status: steps 1–2 built (Dec 2026): households, and inviting one. Next: step 3, family recipes.
 
 Goal (owner request): family members in other homes, each with their own pantry, share
 a recipe collection. Today the server holds exactly one household: everyone who signs

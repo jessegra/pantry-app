@@ -377,6 +377,27 @@ function people_code(PDO $pdo, Session $s, array $body): array
 }
 
 /**
+ * What a code is for, without using it: the app asks the right questions next.
+ * A wrong code counts toward the same limit as a wrong password.
+ * -> { kind: 'person' (name: who joins) | 'reset' (name: whose password) | 'household' }
+ */
+function people_check_code(PDO $pdo, array $body): array
+{
+    auth_limit($pdo);
+    $code = $body['code'] ?? null;
+    $stmt = $pdo->prepare('SELECT kind, name, user_id FROM invites WHERE code_hash = ? AND expires_at > ?');
+    $stmt->execute([is_string($code) ? code_hash($code) : '', now_ms()]);
+    $invite = $stmt->fetch();
+    if ($invite === false) {
+        auth_fail($pdo, 'That code isn’t right, or it has expired');
+    }
+    if ($invite['user_id'] !== null) {
+        return ['kind' => 'reset', 'name' => person($pdo, (int) $invite['user_id'])['name']];
+    }
+    return $invite['kind'] === 'household' ? ['kind' => 'household'] : ['kind' => 'person', 'name' => $invite['name']];
+}
+
+/**
  * Uses a code: joins a household as the invited person, sets a forgotten password,
  * or (a household code) starts a new household, taking `name` (yours) and
  * `household` (its name). Nothing is used up unless it all works.

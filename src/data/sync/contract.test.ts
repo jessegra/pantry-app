@@ -302,4 +302,18 @@ describe.each(apis)('sync contract: %s', (_name, make) => {
     const sam = await api.join(code.code, 'sams-password', 'Phone', { name: somebody() });
     expect(await errorKind(api.invite(sam.token, OWNER))).toBe('server');
   });
+  it('says what a code is for without using it up', async () => {
+    const name = somebody();
+    const person = await api.invite(token, name);
+    expect(await api.checkCode(person.code)).toEqual({ kind: 'person', name });
+    expect(await api.checkCode(person.code.toLowerCase())).toEqual({ kind: 'person', name }); // still there
+    const household = await api.inviteHousehold(token);
+    expect(await api.checkCode(household.code)).toEqual({ kind: 'household' });
+    const me = await api.me(token);
+    const reset = await api.newCode(token, me.user.id);
+    expect(await api.checkCode(reset.code)).toEqual({ kind: 'reset', name: me.user.name });
+    expect(await errorKind(api.checkCode('ZZZZ-ZZZZ'))).toBe('wrong-code');
+    // Joining still works after checking.
+    expect((await api.join(person.code, 'first-password', 'Phone')).user.name).toBe(name);
+  });
 });

@@ -93,6 +93,8 @@ describe('people', () => {
     const region = await syncRegion();
     await user.click(within(region).getByRole('button', { name: 'I have a code' }));
     await user.type(within(region).getByRole('textbox', { name: 'Invite or sign-in code' }), code.toLowerCase());
+    await user.click(within(region).getByRole('button', { name: 'Next' }));
+    expect(await within(region).findByText('Joining as Kim.')).toBeInTheDocument();
     await user.type(within(region).getByLabelText('Choose a password'), 'short');
     expect(within(region).getByRole('button', { name: 'Join' })).toBeDisabled();
     await user.type(within(region).getByLabelText('Choose a password'), '-but-longer');
@@ -113,9 +115,9 @@ describe('people', () => {
     const region = await syncRegion();
     await user.click(within(region).getByRole('button', { name: 'I have a code' }));
     await user.type(within(region).getByRole('textbox', { name: 'Invite or sign-in code' }), 'AAAA-BBBB');
-    await user.type(within(region).getByLabelText('Choose a password'), 'a-good-password');
-    await user.click(within(region).getByRole('button', { name: 'Join' }));
+    await user.click(within(region).getByRole('button', { name: 'Next' }));
     expect(await within(region).findByRole('alert')).toHaveTextContent('That code isn’t right, or it has expired.');
+    expect(within(region).queryByLabelText('Choose a password')).toBeNull(); // nothing asked of a bad code
   });
 
   it('renames, gives a new code, and removes someone', async () => {

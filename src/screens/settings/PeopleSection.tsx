@@ -27,7 +27,8 @@ function devicesText(p: PersonWithDevices, now: number): string {
 
 type Sheet_ =
   | { kind: 'invite' }
-  | { kind: 'code'; code: Code; isNew: boolean; isMe?: boolean }
+  | { kind: 'code'; code: Code; isNew: boolean; isMe?: boolean; household?: boolean }
+  | { kind: 'renameHousehold' }
   | { kind: 'manage'; person: PersonWithDevices }
   | { kind: 'rename'; person: PersonWithDevices }
   | { kind: 'signOut'; person: PersonWithDevices }
@@ -57,6 +58,22 @@ export function PeopleSection() {
 
   return (
     <section className={styles.people} aria-labelledby="people-h">
+      {status.household && (
+        <div className={styles.householdRow}>
+          <span className={styles.householdText}>
+            <span className={styles.metaLine}>Household</span>
+            <span className={styles.personName}>{status.household.name}</span>
+          </span>
+          <Button
+            variant="text"
+            size={44}
+            onClick={() => setSheet({ kind: 'renameHousehold' })}
+            aria-label={`Rename household ${status.household.name}`}
+          >
+            Rename
+          </Button>
+        </div>
+      )}
       <h3 id="people-h" className={styles.subLabel}>
         People
       </h3>
@@ -92,6 +109,20 @@ export function PeopleSection() {
       <Button variant="secondary" onClick={() => setSheet({ kind: 'invite' })}>
         Invite someone
       </Button>
+      <p className={styles.footnoteTight}>To this household: they share your pantry, list and recipes.</p>
+      <Button
+        variant="secondary"
+        onClick={() =>
+          void act(async () =>
+            setSheet({ kind: 'code', code: await sync.inviteHousehold(), isNew: true, household: true }),
+          )
+        }
+      >
+        Invite a household
+      </Button>
+      <p className={styles.footnoteTight}>
+        For family with their own home: they get their own pantry, separate from yours. Shared recipes come later.
+      </p>
 
       {sheet?.kind === 'invite' && (
         <NameSheet
@@ -103,7 +134,28 @@ export function PeopleSection() {
           onClose={close}
         />
       )}
-      {sheet?.kind === 'code' && <CodeSheet code={sheet.code} isNew={sheet.isNew} isMe={sheet.isMe} onClose={close} />}
+      {sheet?.kind === 'code' && (
+        <CodeSheet
+          code={sheet.code}
+          isNew={sheet.isNew}
+          isMe={sheet.isMe}
+          household={sheet.household}
+          onClose={close}
+        />
+      )}
+      {sheet?.kind === 'renameHousehold' && (
+        <NameSheet
+          title="Rename your household"
+          label="Household name"
+          action="Save"
+          initial={status.household?.name ?? ''}
+          onSave={async (name) => {
+            await sync.renameHousehold(name);
+            close();
+          }}
+          onClose={close}
+        />
+      )}
       {sheet?.kind === 'manage' && (
         <ManageSheet
           // Fresh from the latest list, so a removed device disappears from the sheet.
@@ -316,11 +368,14 @@ function CodeSheet({
   code,
   isNew,
   isMe = false,
+  household = false,
   onClose,
 }: {
   code: Code;
   isNew: boolean;
   isMe?: boolean;
+  /** A code for someone to start their own household (their own pantry). */
+  household?: boolean;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState('');
@@ -329,12 +384,18 @@ function CodeSheet({
     hour: 'numeric',
     minute: '2-digit',
   });
-  const steps = isNew
-    ? `Open ${SITE}, go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a password.`
-    : isMe
-      ? `On the other device, open ${SITE}, go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a new password. This device stays signed in.`
-      : `For a forgotten password. Go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a new password.`;
-  const message = isNew ? `Join our pantry: ${steps}` : `A new Pantry password: ${steps}`;
+  const steps = household
+    ? `Open ${SITE}, go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, then choose your name, a password and a name for your household. It’s your own pantry, separate from ours.`
+    : isNew
+      ? `Open ${SITE}, go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a password.`
+      : isMe
+        ? `On the other device, open ${SITE}, go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a new password. This device stays signed in.`
+        : `For a forgotten password. Go to Settings → More → Sync, tap “I have a code”, enter ${code.code}, and choose a new password.`;
+  const message = household
+    ? `Start your own Pantry: ${steps}`
+    : isNew
+      ? `Join our pantry: ${steps}`
+      : `A new Pantry password: ${steps}`;
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ text: message });
@@ -350,7 +411,15 @@ function CodeSheet({
     <Sheet
       open
       onClose={onClose}
-      title={isNew ? `Invite code for ${code.name}` : isMe ? 'Your sign-in code' : `Sign-in code for ${code.name}`}
+      title={
+        household
+          ? 'Code for a new household'
+          : isNew
+            ? `Invite code for ${code.name}`
+            : isMe
+              ? 'Your sign-in code'
+              : `Sign-in code for ${code.name}`
+      }
       description={`Works once, until ${until}.`}
       actions={
         <>

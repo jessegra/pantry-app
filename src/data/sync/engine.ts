@@ -7,6 +7,7 @@ import {
   SyncError,
   type Change,
   type Code,
+  type CodeKind,
   type ImportedRecipe,
   type Household,
   type NewHousehold,
@@ -301,6 +302,11 @@ export class SyncEngine {
   }
 
   /** A one-time code for someone new to join this pantry. */
+  /** What a code is for, before using it: the sign-in form asks the right questions. */
+  checkCode(code: string): Promise<CodeKind> {
+    return this.api.checkCode(code);
+  }
+
   /** A one-time code for someone to start their own household in this family. */
   async inviteHousehold(): Promise<Code> {
     return this.api.inviteHousehold(await this.token());

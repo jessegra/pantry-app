@@ -76,6 +76,9 @@ export interface ImportedRecipe {
   sourceUrl: string;
 }
 
+/** What a code is for: someone joining (named), a new password (for whom), or a new household. */
+export type CodeKind = { kind: 'person'; name: string } | { kind: 'reset'; name: string } | { kind: 'household' };
+
 export interface SyncApi {
   /** A name that matches no one falls back to the password alone. */
   login(name: string, password: string, device: string): Promise<SignedIn>;
@@ -84,6 +87,8 @@ export interface SyncApi {
    * starts a new household also needs `start`: your name, and the household's.
    */
   join(code: string, password: string, device: string, start?: NewHousehold): Promise<SignedIn>;
+  /** What a code is for, without using it. */
+  checkCode(code: string): Promise<CodeKind>;
   me(token: string): Promise<{ user: Person; household: Household; people: PersonWithDevices[] }>;
   /** A one-time code for someone to start their own household in this family. */
   inviteHousehold(token: string): Promise<Code>;
@@ -168,7 +173,8 @@ export class HttpSyncApi implements SyncApi {
     if (res.ok && json) return json;
     const message = json?.error ?? `Server error (${res.status})`;
     if (res.status === 401) {
-      const kind = path === '/login' ? 'wrong-password' : path === '/join' ? 'wrong-code' : 'signed-out';
+      const kind =
+        path === '/login' ? 'wrong-password' : path === '/join' || path === '/code' ? 'wrong-code' : 'signed-out';
       throw new SyncError(kind, message);
     }
     if (res.status === 429) throw new SyncError('rate-limited', message);
@@ -188,6 +194,10 @@ export class HttpSyncApi implements SyncApi {
 
   me(token: string) {
     return this.call<{ user: Person; household: Household; people: PersonWithDevices[] }>('GET', '/me', token);
+  }
+
+  checkCode(code: string) {
+    return this.call<CodeKind>('POST', '/code', undefined, { code });
   }
 
   inviteHousehold(token: string) {
